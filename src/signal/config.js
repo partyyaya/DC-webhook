@@ -4,7 +4,7 @@
  */
 import path from 'node:path';
 import { isMarketEnabled, MARKETS, MAX_SYMBOLS, parseMarketSymbols, SIGNAL_INTERVAL } from './markets.js';
-import { logError } from '../shared/log.js';
+import { log } from '../shared/log.js';
 import { aiSettingsFromEnv } from '../shared/ai.js';
 import { createSchedule } from '../shared/schedule.js';
 import { loadProjectEnv, ROOT_DIR } from '../shared/env.js';
@@ -30,14 +30,14 @@ const markets = Object.fromEntries(
     const where = at(`markets.${market.key}`);
     const value = section(marketSettings[market.key], ['symbols', 'allowShort', 'includeChart'], where);
     const symbolsKey = `${where}.symbols`;
-    // 超過 MAX_SYMBOLS 個時只取前面的，略過的在終端機提醒
+    // 超過 MAX_SYMBOLS 個時只取前面的，略過的在預覽時提醒
     const { dropped, ...parsed } = parseMarketSymbols(
       market.key,
       listText(value.symbols, market.defaultSymbols, symbolsKey),
       symbolsKey,
     );
     if (dropped.length > 0)
-      logError(`${symbolsKey} 超過 ${MAX_SYMBOLS} 個，只分析前 ${MAX_SYMBOLS} 個，略過：${dropped.join('、')}`);
+      log(`${symbolsKey} 超過 ${MAX_SYMBOLS} 個，只分析前 ${MAX_SYMBOLS} 個，略過：${dropped.join('、')}`);
     return [
       market.key,
       {

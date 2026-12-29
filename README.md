@@ -72,6 +72,8 @@ cp env/signal.example.js env/signal.js
 
 不同主題的常駐排程是各自獨立的程式，可以在不同終端機同時執行，例如 `npm run artale:schedule`、`npm run crypto:schedule`、`npm run stock:schedule` 與 `npm run signal:schedule`。同一個主題的排程不要同時開兩份，否則會重複發送。
 
+正式執行與常駐排程只在發生錯誤時輸出到終端機。Discord 發送與本機紀錄照常運作，`:preview` 和手動 Webhook 指令仍會顯示結果。若也要隱藏 npm 啟動時的指令標頭，可使用 `npm run --silent artale:schedule`。
+
 ## 共用設定
 
 以下設定放在 `env/.env.shared`，由共用 AI 摘要執行器使用：

@@ -62,7 +62,8 @@ globalThis.fetch = async (input, options = {}) => {
     });
     return new Response(JSON.stringify(rows));
   }
-  // 其他行情網站（例如永續合約清單）回覆空清單
+  if (url.hostname === 'fapi.binance.com') return new Response(JSON.stringify([{ symbol: 'BTCUSDT' }]));
+  // 其他行情網站回覆空清單
   if (url.hostname !== 'discord.com') return new Response('[]');
   const at = new RealDate(currentTime).toISOString();
   if (options.method === 'DELETE') {
@@ -99,14 +100,15 @@ syncBuiltinESMExports();
       env: { ...process.env, AI_PROVIDER: 'codex', CODEX_BIN: bin, SIGNAL_CONFIG_FILE: configFile },
     },
   );
-  const { calls } = JSON.parse(stdout.match(/ENTRY_RESULT=(.+)/)[1]);
-  return { calls, stdout, stderr };
+  // 正式執行不應輸出任何進度，stdout 只有測試程式在結束時寫入的結果。
+  assert.match(stdout, /^ENTRY_RESULT=.+\r?\n$/);
+  if (!failFirstCodex) assert.equal(stderr, '');
+  const { calls } = JSON.parse(stdout.slice('ENTRY_RESULT='.length));
+  return { calls, stderr };
 }
 
 test('啟動時在時段內先分析一次，之後每隔設定的分鐘數先刪除前一次的訊息再發送', async t => {
-  const { calls, stdout } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 4 });
-  assert.match(stdout, /每天 08:05～20:05，每 240 分鐘/);
-  assert.match(stdout, /下次分析時間：2026-11-18（週三）12:05/);
+  const { calls } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 4 });
   assert.deepEqual(
     calls.map(call => call.action),
     ['POST', 'POST', 'DELETE 901', 'DELETE 902', 'POST', 'POST'],

@@ -17,7 +17,7 @@ import { INTERVALS, isMarketEnabled, MARKETS, marketOf } from './markets.js';
 import { buildSignalPrompt, buildSignalSchema, formatPrice, parseSignals } from './signals.js';
 import { aiLabel, summarizeWithAi } from '../shared/ai.js';
 import { createDailyDigest } from '../shared/daily-digest.js';
-import { log, logError } from '../shared/log.js';
+import { log } from '../shared/log.js';
 import { formatDateInZone } from '../shared/schedule.js';
 
 /** 紀錄輸出用的市場設定，例如「虛擬貨幣 日線（BTC、ETH）、台股 日線（AUTO）」。 */
@@ -79,7 +79,7 @@ export const { assertTargets, runDaily: runOnce } = createDailyDigest({
     const results = parseSignals(reply, plan);
     for (const market of results) {
       const { name } = marketOf(market.key);
-      for (const warning of market.warnings) logError(`[${name}] ${warning}`);
+      for (const warning of market.warnings) log(`[${name}] ${warning}`);
       for (const signal of market.signals) log(`  [${name} ${signal.symbol}] ${describeSignal(signal)}`);
       for (const signal of market.autoSignals) log(`  [${name} AUTO ${signal.symbol}] ${describeSignal(signal)}`);
       if (market.auto && !market.failure && market.autoSignals.length === 0)

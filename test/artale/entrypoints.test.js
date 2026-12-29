@@ -88,7 +88,7 @@ syncBuiltinESMExports();
       files: { state: stateFile, discordMessages: historyFile },
     })};`,
   );
-  const { stdout } = await promisify(execFile)(
+  const { stdout, stderr } = await promisify(execFile)(
     process.execPath,
     ['--import', preload, fileURLToPath(new URL(`../../src/artale/${entry}`, import.meta.url)), ...args],
     {
@@ -102,6 +102,13 @@ syncBuiltinESMExports();
       },
     },
   );
+  if (!args.includes('--dry-run')) {
+    assert.match(stdout, /^ENTRY_RESULT=.+\r?\n$/);
+    assert.equal(stderr, '');
+  } else if (args.includes('--force')) {
+    assert.match(stdout, /--dry-run：不發送 Discord/);
+    assert.match(stdout, /"embeds"|^\[\]$/m);
+  }
   const result = JSON.parse(stdout.match(/^ENTRY_RESULT=(.+)$/m)[1]);
   assert.equal(result.discordRequests, 0);
   await assert.rejects(access(historyFile), { code: 'ENOENT' });

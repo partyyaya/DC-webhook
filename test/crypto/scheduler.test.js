@@ -92,7 +92,7 @@ syncBuiltinESMExports();
       files: { state: stateFile, discordMessages: path.join(dir, 'posts.jsonl') },
     })};`,
   );
-  const { stdout } = await promisify(execFile)(
+  const { stdout, stderr } = await promisify(execFile)(
     process.execPath,
     ['--import', preload, fileURLToPath(new URL('../../src/crypto/scheduler.js', import.meta.url))],
     {
@@ -100,14 +100,15 @@ syncBuiltinESMExports();
       env: { ...process.env, AI_PROVIDER: 'codex', CODEX_BIN: bin, CRYPTO_CONFIG_FILE: configFile },
     },
   );
-  const { calls } = JSON.parse(stdout.match(/ENTRY_RESULT=(.+)/)[1]);
-  return { calls, stdout };
+  // 正式執行不應輸出任何進度，stdout 只有測試程式在結束時寫入的結果。
+  assert.match(stdout, /^ENTRY_RESULT=.+\r?\n$/);
+  if (!failFirstCodex) assert.equal(stderr, '');
+  const { calls } = JSON.parse(stdout.slice('ENTRY_RESULT='.length));
+  return { calls, stderr };
 }
 
 test('啟動時今天時間已過且尚未發送會立即補發，隔天 08:00 先刪除前一天的訊息再發送', async t => {
-  const { calls, stdout } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 4 });
-  assert.match(stdout, /每天 08:00 執行一次（時區 Asia\/Taipei）/);
-  assert.match(stdout, /下次發送時間：2026-11-19（週四）08:00/);
+  const { calls } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 4 });
   assert.deepEqual(
     calls.map(call => call.action),
     ['POST', 'POST', 'DELETE 901', 'DELETE 902', 'POST', 'POST'],
@@ -130,12 +131,12 @@ test('今天已發送過，重新啟動不會重發，等到隔天才發送', as
 });
 
 test('發送失敗時 30 分鐘後重試', async t => {
-  const { calls, stdout } = await runScheduler(t, {
+  const { calls, stderr } = await runScheduler(t, {
     time: '2026-11-18T08:00:00+08:00',
     stopAfterPosts: 2,
     failFirstCodex: true,
   });
-  assert.match(stdout, /30 分鐘後重試：2026-11-18（週三）08:30/);
+  assert.match(stderr, /執行失敗（今天第 1 次）.*temporary failure/s);
   assert.deepEqual(
     calls.map(call => call.action),
     ['POST', 'POST'],
