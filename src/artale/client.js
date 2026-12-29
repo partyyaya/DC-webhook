@@ -31,6 +31,7 @@ export const NEWS_CATEGORIES = {
   bm: '購物商場',
   maintenance: '維護',
   sanction: '制裁',
+  instagram: '官方 IG 序號',
 };
 
 /**
@@ -45,11 +46,11 @@ export function parseCategories(text, name = 'newsCategories') {
     ...new Set(
       String(text)
         .split(',')
-        .map((s) => s.trim().toLowerCase())
+        .map(s => s.trim().toLowerCase())
         .filter(Boolean),
     ),
   ];
-  const unknown = categories.filter((category) => !(category in NEWS_CATEGORIES));
+  const unknown = categories.filter(category => !(category in NEWS_CATEGORIES));
   if (categories.length === 0 || unknown.length > 0) {
     const valid = Object.entries(NEWS_CATEGORIES)
       .map(([code, name]) => `${code}（${name}）`)
@@ -77,7 +78,14 @@ export function categoryUrl(category) {
  * @param {{newsUrl: string, timeoutMs: number, startTime: number, endTime: number, includeLatest?: boolean, limit?: number}} options
  * @returns {Promise<{announcements: object[], latestAnnouncement?: object}>}
  */
-export async function fetchAnnouncementsInRange({ newsUrl, timeoutMs, startTime, endTime, includeLatest = false, limit = Infinity }) {
+export async function fetchAnnouncementsInRange({
+  newsUrl,
+  timeoutMs,
+  startTime,
+  endTime,
+  includeLatest = false,
+  limit = Infinity,
+}) {
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime > endTime) {
     throw new Error('公告檢查時間範圍無效');
   }
@@ -88,8 +96,9 @@ export async function fetchAnnouncementsInRange({ newsUrl, timeoutMs, startTime,
   const seen = new Set();
   const parsed = [];
   const items = parseNewsList(await fetchHtml(newsUrl, timeoutMs), newsUrl);
-  const latestDate = items.reduce((latest, item) => item.date > latest ? item.date : latest, '');
-  const candidates = items.filter(item => (item.date >= startDate && item.date <= endDate) || (includeLatest && item.date === latestDate))
+  const latestDate = items.reduce((latest, item) => (item.date > latest ? item.date : latest), '');
+  const candidates = items
+    .filter(item => (item.date >= startDate && item.date <= endDate) || (includeLatest && item.date === latestDate))
     .sort((a, b) => b.date.localeCompare(a.date));
   let previousDate;
   let publishedCount = 0;
@@ -109,8 +118,11 @@ export async function fetchAnnouncementsInRange({ newsUrl, timeoutMs, startTime,
   }
   const published = parsed.filter(item => item.time <= endTime).sort((a, b) => b.time - a.time);
   return {
-    announcements: published.slice(0, limit).filter(item => item.time >= startTime)
-      .sort((a, b) => a.time - b.time).map(item => item.announcement),
+    announcements: published
+      .slice(0, limit)
+      .filter(item => item.time >= startTime)
+      .sort((a, b) => a.time - b.time)
+      .map(item => item.announcement),
     ...(includeLatest ? { latestAnnouncement: published[0]?.announcement } : {}),
   };
 }
@@ -181,7 +193,7 @@ export function parseNewsList(html, baseUrl) {
   if (items.length === 0) {
     throw new ContentParseError(`公告列表 ${baseUrl} 解析不到任何公告，網站結構可能已變更`);
   }
-  const broken = items.filter((item) => !item.title || !/^\d{4}\.\d{2}\.\d{2}$/.test(item.date));
+  const broken = items.filter(item => !item.title || !/^\d{4}\.\d{2}\.\d{2}$/.test(item.date));
   if (broken.length > 0) {
     throw new ContentParseError(
       `公告列表 ${baseUrl} 有 ${broken.length} 筆公告缺少標題或日期格式不符（例如 ID ${broken[0].id}），網站結構可能已變更`,

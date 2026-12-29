@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findMissingText, lexicalToMarkdown } from '../../src/artale/lexical.js';
 
-const text = (value) => ({ type: 'text', text: value });
+const text = value => ({ type: 'text', text: value });
 const paragraph = (...children) => ({ type: 'paragraph', children });
 const listItem = (value, ...children) => ({ type: 'listitem', value, children });
-const cell = (value) => ({ type: 'tablecell', children: [paragraph(text(value))] });
+const cell = value => ({ type: 'tablecell', children: [paragraph(text(value))] });
 const doc = (...children) => ({ root: { type: 'root', children } });
 
 test('轉換段落、標題、引用與分隔線，並略過空白段落', () => {
@@ -85,10 +85,11 @@ test('轉換結果漏掉文字時，完整性檢查會列出遺漏的片段', ()
 
 test('轉換連結與圖片', () => {
   const markdown = lexicalToMarkdown(
-    doc(
-      paragraph(text('詳見'), { type: 'link', url: 'https://artale.live/tw/news', children: [text('公告頁')] }),
-      { type: 'image', src: 'https://cdn.example/a.webp', alt: '活動圖' },
-    ),
+    doc(paragraph(text('詳見'), { type: 'link', url: 'https://artale.live/tw/news', children: [text('公告頁')] }), {
+      type: 'image',
+      src: 'https://cdn.example/a.webp',
+      alt: '活動圖',
+    }),
   );
 
   assert.equal(markdown, '詳見[公告頁](https://artale.live/tw/news)\n\n![活動圖](https://cdn.example/a.webp)');

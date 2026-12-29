@@ -15,9 +15,11 @@ export const SOURCES = ['artale', 'crypto', 'stock', 'signal'];
 export function loadProjectEnv({ rootDir = ROOT_DIR, env = process.env } = {}) {
   const sourcePrefix = new RegExp(`^(${SOURCES.map(name => name.toUpperCase()).join('|')})_`);
   let content;
-  try { content = readFileSync(path.join(rootDir, 'env', '.env.shared'), 'utf8'); } catch (err) {
+  try {
+    content = readFileSync(path.join(rootDir, 'env', '.env.shared'), 'utf8');
+  } catch (err) {
     if (err.code === 'ENOENT') return env;
-    throw new Error('無法讀取環境設定 env/.env.shared');
+    throw new Error('無法讀取環境設定 env/.env.shared', { cause: err });
   }
   for (const [key, value] of Object.entries(parseEnv(content))) {
     if (!sourcePrefix.test(key) && env[key] === undefined) env[key] = value;

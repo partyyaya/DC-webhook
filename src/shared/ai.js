@@ -7,8 +7,20 @@ import { summarizeWithCodex } from './codex.js';
 
 // 支援的 AI 與各自的環境變數：執行檔、模型分開設定，切換時不用改其他設定
 const PROVIDERS = {
-  codex: { label: 'Codex', binEnv: 'CODEX_BIN', defaultBin: 'codex', modelEnv: 'CODEX_MODEL', summarize: summarizeWithCodex },
-  claude: { label: 'Claude', binEnv: 'CLAUDE_BIN', defaultBin: 'claude', modelEnv: 'CLAUDE_MODEL', summarize: summarizeWithClaude },
+  codex: {
+    label: 'Codex',
+    binEnv: 'CODEX_BIN',
+    defaultBin: 'codex',
+    modelEnv: 'CODEX_MODEL',
+    summarize: summarizeWithCodex,
+  },
+  claude: {
+    label: 'Claude',
+    binEnv: 'CLAUDE_BIN',
+    defaultBin: 'claude',
+    modelEnv: 'CLAUDE_MODEL',
+    summarize: summarizeWithClaude,
+  },
 };
 
 const DEFAULT_PROVIDER = 'codex';

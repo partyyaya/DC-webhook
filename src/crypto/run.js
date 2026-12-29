@@ -18,8 +18,12 @@ export const { assertTargets, loadState, isAllCompleted, runDaily } = createDail
   config,
   // 以 AI 搜尋並整理新聞（所有 Webhook 共用同一份新聞）
   async collect({ from, to, timeZone }) {
-    log(`以 ${aiLabel(config.ai.provider)} 搜尋新聞：${formatInZone(from, timeZone)} ～ ${formatInZone(to, timeZone)}（時區 ${timeZone}），約需數分鐘…`);
-    log(`篇數：美國經濟 ${config.news.economyCount} 則、虛擬貨幣最多 ${config.news.coinCount} 則；幣種優先順序：${config.news.priorityCoins.join(' → ')}`);
+    log(
+      `以 ${aiLabel(config.ai.provider)} 搜尋新聞：${formatInZone(from, timeZone)} ～ ${formatInZone(to, timeZone)}（時區 ${timeZone}），約需數分鐘…`,
+    );
+    log(
+      `篇數：美國經濟 ${config.news.economyCount} 則、虛擬貨幣最多 ${config.news.coinCount} 則；幣種優先順序：${config.news.priorityCoins.join(' → ')}`,
+    );
     const prompt = buildNewsPrompt({ from, to, timeZone, ...config.news });
     const reply = await summarizeWithAi(prompt, { ...config.ai, schema: NEWS_SCHEMA });
     const news = parseNews(reply, config.news);

@@ -13,7 +13,15 @@
  * 想調整判斷規則，修改 buildSignalPrompt() 即可。
  */
 import { FIB_LOOKBACK, isDowntrend, isUptrend } from './indicators.js';
-import { AUTO_MAX_PICKS, INTERVALS, MARKET_ENTRY_GAP, marketOf, MIN_RISK_REWARD, tickSize, tradingCosts } from './markets.js';
+import {
+  AUTO_MAX_PICKS,
+  INTERVALS,
+  MARKET_ENTRY_GAP,
+  marketOf,
+  MIN_RISK_REWARD,
+  tickSize,
+  tradingCosts,
+} from './markets.js';
 import { truncate } from '../shared/news.js';
 import { formatDateInZone, formatInZone } from '../shared/schedule.js';
 import { normalizeSymbol } from '../shared/symbols.js';
@@ -95,10 +103,10 @@ export function riskReward({ entry, takeProfit, stopLoss }, costs, direction = '
   return (takeProfit * (1 - costs.close) - paid) / (paid - stopLoss * (1 - costs.close));
 }
 
-const formatVolume = (value) => (value >= 1000 ? String(Math.round(value)) : formatPrice(value, 1));
-const fixed1 = (value) => (value === null || value === undefined ? '資料不足' : value.toFixed(1));
+const formatVolume = value => (value >= 1000 ? String(Math.round(value)) : formatPrice(value, 1));
+const fixed1 = value => (value === null || value === undefined ? '資料不足' : value.toFixed(1));
 /** 金額以萬、億表示，例如 125000000 → 1.25 億。 */
-const formatAmount = (value) => {
+const formatAmount = value => {
   if (value >= 1e8) return `${(value / 1e8).toFixed(2)} 億`;
   if (value >= 1e4) return `${(value / 1e4).toFixed(1)} 萬`;
   return String(Math.round(value));
@@ -106,15 +114,19 @@ const formatAmount = (value) => {
 
 // 提示詞中每個標的能否做空的說明
 const SHORTABLE_TEXT = {
-  crypto: { yes: '可（有 USDT 永續合約）', no: '不可（沒有 USDT 永續合約，只能做多或觀望）', unknown: '無法確認是否有 USDT 永續合約' },
+  crypto: {
+    yes: '可（有 USDT 永續合約）',
+    no: '不可（沒有 USDT 永續合約，只能做多或觀望）',
+    unknown: '無法確認是否有 USDT 永續合約',
+  },
   tw: { yes: '可（可融券）', no: '不可（非融券標的或停止融券，只能做多或觀望）', unknown: '無法確認是否可融券' },
   us: { yes: '可', no: '不可', unknown: '需自行確認券商是否可借券' },
 };
 
 /** 需要交給 AI 判斷的市場（有標的的市場；AUTO 為通過趨勢篩選的候選）。 */
-const analyzableMarkets = (plan) => plan.filter((market) => market.items.length > 0 || (market.autoItems ?? []).length > 0);
+const analyzableMarkets = plan => plan.filter(market => market.items.length > 0 || (market.autoItems ?? []).length > 0);
 /** AUTO 最多挑選幾個（市場資料沒有 autoLimit 時為 AUTO_MAX_PICKS）。 */
-const autoLimitOf = (market) => market.autoLimit ?? AUTO_MAX_PICKS;
+const autoLimitOf = market => market.autoLimit ?? AUTO_MAX_PICKS;
 
 /**
  * 做單建議的 JSON 格式（JSON Schema），要求 AI 的回覆必須符合；只包含需要判斷的市場。
@@ -126,8 +138,8 @@ export function buildSignalSchema(plan) {
   const markets = analyzableMarkets(plan);
   return {
     type: 'object',
-    properties: Object.fromEntries(markets.map((market) => [market.key, { type: 'array', items: SIGNAL_SCHEMA }])),
-    required: markets.map((market) => market.key),
+    properties: Object.fromEntries(markets.map(market => [market.key, { type: 'array', items: SIGNAL_SCHEMA }])),
+    required: markets.map(market => market.key),
     additionalProperties: false,
   };
 }
@@ -142,22 +154,29 @@ export function buildSignalSchema(plan) {
 function describeItem(item, { market, interval, timeZone, auto, allowShort }) {
   const s = item.snapshot;
   const { currency } = marketOf(market);
-  const price = (value) => (value === null || value === undefined ? '資料不足' : formatPrice(value, item.price));
-  const indicator = (value) => (value === null || value === undefined ? '資料不足' : formatPrice(value, item.price, 2));
-  const barTime = (time) => (interval === '1d' ? formatDateInZone(new Date(time), timeZone) : formatInZone(new Date(time), timeZone));
+  const price = value => (value === null || value === undefined ? '資料不足' : formatPrice(value, item.price));
+  const indicator = value => (value === null || value === undefined ? '資料不足' : formatPrice(value, item.price, 2));
+  const barTime = time =>
+    interval === '1d' ? formatDateInZone(new Date(time), timeZone) : formatInZone(new Date(time), timeZone);
   const close = s.last.close;
 
   const { ema20, ema50, ema200, ema50Slope } = s.ema;
-  const position = [['EMA20', ema20], ['EMA50', ema50], ['EMA200', ema200]]
+  const position = [
+    ['EMA20', ema20],
+    ['EMA50', ema50],
+    ['EMA200', ema200],
+  ]
     .filter(([, value]) => value !== null)
     .map(([name, value]) => `${close >= value ? '高於' : '低於'} ${name}`)
     .join('、');
-  const order = ema200 === null
-    ? `EMA20 ${ema20 >= ema50 ? '>' : '<'} EMA50`
-    : `EMA20 ${ema20 >= ema50 ? '>' : '<'} EMA50 ${ema50 >= ema200 ? '>' : '<'} EMA200`;
-  const slope = ema50Slope === null
-    ? ''
-    : `；EMA50 較 5 根前 ${ema50Slope >= 0 ? '+' : ''}${ema50Slope.toFixed(2)}%（${ema50Slope > 0.1 ? '向上' : ema50Slope < -0.1 ? '向下' : '走平'}）`;
+  const order =
+    ema200 === null
+      ? `EMA20 ${ema20 >= ema50 ? '>' : '<'} EMA50`
+      : `EMA20 ${ema20 >= ema50 ? '>' : '<'} EMA50 ${ema50 >= ema200 ? '>' : '<'} EMA200`;
+  const slope =
+    ema50Slope === null
+      ? ''
+      : `；EMA50 較 5 根前 ${ema50Slope >= 0 ? '+' : ''}${ema50Slope.toFixed(2)}%（${ema50Slope > 0.1 ? '向上' : ema50Slope < -0.1 ? '向下' : '走平'}）`;
 
   const { cross } = s.macd;
   const crossText = cross
@@ -165,22 +184,27 @@ function describeItem(item, { market, interval, timeZone, auto, allowShort }) {
     : '近 10 根沒有交叉';
 
   const { upAverage, downAverage } = s.volume;
-  const upDown = upAverage === null || downAverage === null
-    ? ''
-    : `；近 20 根上漲日平均 ${formatVolume(upAverage)}、下跌日平均 ${formatVolume(downAverage)}`;
+  const upDown =
+    upAverage === null || downAverage === null
+      ? ''
+      : `；近 20 根上漲日平均 ${formatVolume(upAverage)}、下跌日平均 ${formatVolume(downAverage)}`;
 
   const fib = s.fibonacci;
-  const swing = fib.trend === 'up'
-    ? `上升波段：低點 ${price(fib.low.price)}（${barTime(fib.low.time)}）→ 高點 ${price(fib.high.price)}（${barTime(fib.high.time)}）`
-    : `下降波段：高點 ${price(fib.high.price)}（${barTime(fib.high.time)}）→ 低點 ${price(fib.low.price)}（${barTime(fib.low.time)}）`;
-  const levels = (list) => list.map((level) => `${level.ratio}＝${price(level.price)}`).join('、');
-  const fibLevels = fib.trend === 'up'
-    ? `回撤位（回檔支撐）${levels(fib.retracements)}；延伸位（上方目標）${levels(fib.extensions)}`
-    : `回撤位（反彈阻力）${levels(fib.retracements)}${fib.extensions.length > 0 ? `；延伸位（下方目標）${levels(fib.extensions)}` : ''}`;
+  const swing =
+    fib.trend === 'up'
+      ? `上升波段：低點 ${price(fib.low.price)}（${barTime(fib.low.time)}）→ 高點 ${price(fib.high.price)}（${barTime(fib.high.time)}）`
+      : `下降波段：高點 ${price(fib.high.price)}（${barTime(fib.high.time)}）→ 低點 ${price(fib.low.price)}（${barTime(fib.low.time)}）`;
+  const levels = list => list.map(level => `${level.ratio}＝${price(level.price)}`).join('、');
+  const fibLevels =
+    fib.trend === 'up'
+      ? `回撤位（回檔支撐）${levels(fib.retracements)}；延伸位（上方目標）${levels(fib.extensions)}`
+      : `回撤位（反彈阻力）${levels(fib.retracements)}${fib.extensions.length > 0 ? `；延伸位（下方目標）${levels(fib.extensions)}` : ''}`;
 
   const notes = [];
-  if (auto) notes.push(`- 趨勢篩選：${isUptrend(s) ? '向上（評估做多）' : isDowntrend(s) ? '向下（評估做空）' : '不明確'}`);
-  if (allowShort) notes.push(`- 做空：${SHORTABLE_TEXT[market][item.shortable == null ? 'unknown' : item.shortable ? 'yes' : 'no']}`);
+  if (auto)
+    notes.push(`- 趨勢篩選：${isUptrend(s) ? '向上（評估做多）' : isDowntrend(s) ? '向下（評估做空）' : '不明確'}`);
+  if (allowShort)
+    notes.push(`- 做空：${SHORTABLE_TEXT[market][item.shortable == null ? 'unknown' : item.shortable ? 'yes' : 'no']}`);
 
   return [
     `### ${item.symbol}${item.name ? `（${item.name}）` : ''}`,
@@ -188,7 +212,10 @@ function describeItem(item, { market, interval, timeZone, auto, allowShort }) {
     ...notes,
     `- 現價：${price(item.price)}（${formatInZone(new Date(item.priceTime), timeZone)}）`,
     '- 最近 5 根已收盤 K 線（開盤時間：開／高／低／收／量）：',
-    ...s.recent.map((candle) => `  ${barTime(candle.time)}：${price(candle.open)}／${price(candle.high)}／${price(candle.low)}／${price(candle.close)}／${formatVolume(candle.volume)}`),
+    ...s.recent.map(
+      candle =>
+        `  ${barTime(candle.time)}：${price(candle.open)}／${price(candle.high)}／${price(candle.low)}／${price(candle.close)}／${formatVolume(candle.volume)}`,
+    ),
     `- EMA20／EMA50／EMA200：${price(ema20)}／${price(ema50)}／${price(ema200)}；最後收盤價${position}；${order}${slope}`,
     `- MACD(12,26,9)：DIF ${indicator(s.macd.macd)}，訊號線 ${indicator(s.macd.signal)}；柱狀體最近 5 根 ${s.macd.recentHistogram.map(indicator).join('／')}；${crossText}`,
     `- RSI(14) 最近 5 根：${s.rsi.recent.map(fixed1).join('／')}`,
@@ -213,7 +240,7 @@ function describeItem(item, { market, interval, timeZone, auto, allowShort }) {
 export function buildSignalPrompt(plan, { now, timeZone }) {
   const numerals = ['一', '二', '三'];
   const markets = analyzableMarkets(plan);
-  const anyShort = markets.some((market) => market.allowShort);
+  const anyShort = markets.some(market => market.allowShort);
   const sections = markets.flatMap((market, index) => {
     const info = marketOf(market.key);
     const filter = market.allowShort
@@ -224,27 +251,38 @@ export function buildSignalPrompt(plan, { now, timeZone }) {
     const mixed = market.items.length > 0 && autoItems.length > 0;
     // 少於上限時的說明，例如上限 3 個時為「1、2」
     const fewer = Array.from({ length: limit - 1 }, (_, i) => i + 1).join('、');
-    const describe = (item, auto) => `${describeItem(item, { market: market.key, interval: market.interval, timeZone, auto, allowShort: market.allowShort })}\n`;
+    const describe = (item, auto) =>
+      `${describeItem(item, { market: market.key, interval: market.interval, timeZone, auto, allowShort: market.allowShort })}\n`;
     const rules = [
-      ...(market.items.length > 0 ? [`- ${mixed ? '【指定標的】' : ''}每個標的都要回覆一筆，依序為：${market.items.map((item) => item.symbol).join('、')}。`] : []),
-      ...(autoItems.length > 0 ? [
-        `- ${mixed ? '【AUTO 候選】另外，' : ''}以下 ${autoItems.length} 個是從${info.autoUniverse}的 ${market.candidates} 個標的中${mixed ? '（不含上面指定的代號）' : ''}，由程式篩選出${filter}的候選。請從中挑選符合上述規則的標的，最多 ${limit} 個，action 一律填 "trade"，依把握度由高到低排列${mixed ? '；沒有挑選的候選不用回覆' : ''}。`,
-        `- ${limit} 個是上限而不是目標：${fewer ? `符合條件的只有 ${fewer} 個就只填 ${fewer} 個；` : ''}找不到符合條件的標的，或市場整體不適合做單、訊號不明確時，${mixed ? 'AUTO 候選一個都不要回覆' : '直接回傳空陣列'}，不要為了湊數勉強挑選。`,
-        ...(market.key === 'crypto' ? ['- 候選中若有追蹤股票或 ETF 價格的代幣化股票（例如名稱是股票代號加 B 的 NVDAB、SOXLB），不要挑選。'] : []),
-      ] : []),
+      ...(market.items.length > 0
+        ? [
+            `- ${mixed ? '【指定標的】' : ''}每個標的都要回覆一筆，依序為：${market.items.map(item => item.symbol).join('、')}。`,
+          ]
+        : []),
+      ...(autoItems.length > 0
+        ? [
+            `- ${mixed ? '【AUTO 候選】另外，' : ''}以下 ${autoItems.length} 個是從${info.autoUniverse}的 ${market.candidates} 個標的中${mixed ? '（不含上面指定的代號）' : ''}，由程式篩選出${filter}的候選。請從中挑選符合上述規則的標的，最多 ${limit} 個，action 一律填 "trade"，依把握度由高到低排列${mixed ? '；沒有挑選的候選不用回覆' : ''}。`,
+            `- ${limit} 個是上限而不是目標：${fewer ? `符合條件的只有 ${fewer} 個就只填 ${fewer} 個；` : ''}找不到符合條件的標的，或市場整體不適合做單、訊號不明確時，${mixed ? 'AUTO 候選一個都不要回覆' : '直接回傳空陣列'}，不要為了湊數勉強挑選。`,
+            ...(market.key === 'crypto'
+              ? ['- 候選中若有追蹤股票或 ETF 價格的代幣化股票（例如名稱是股票代號加 B 的 NVDAB、SOXLB），不要挑選。']
+              : []),
+          ]
+        : []),
     ];
     return [
-      `${numerals[index]}、${market.key}：${info.name}，${INTERVALS[market.interval].label}，價格單位：${info.unitNote}，`
-        + `${market.allowShort ? `可以做多或做空（做空方式：${info.shortMethod}）` : '只能做多'}`,
+      `${numerals[index]}、${market.key}：${info.name}，${INTERVALS[market.interval].label}，價格單位：${info.unitNote}，` +
+        `${market.allowShort ? `可以做多或做空（做空方式：${info.shortMethod}）` : '只能做多'}`,
       ...rules,
       '',
       ...(mixed ? ['【指定標的】', ''] : []),
-      ...market.items.map((item) => describe(item, false)),
+      ...market.items.map(item => describe(item, false)),
       ...(mixed ? ['【AUTO 候選】', ''] : []),
-      ...autoItems.map((item) => describe(item, true)),
+      ...autoItems.map(item => describe(item, true)),
     ];
   });
-  const holding = [...new Set(markets.map((market) => market.interval))].map((key) => `${INTERVALS[key].label}約${INTERVALS[key].holding}`).join('，');
+  const holding = [...new Set(markets.map(market => market.interval))]
+    .map(key => `${INTERVALS[key].label}約${INTERVALS[key].holding}`)
+    .join('，');
   const gap = `${MARKET_ENTRY_GAP * 100}%`;
 
   return [
@@ -255,16 +293,20 @@ export function buildSignalPrompt(plan, { now, timeZone }) {
     anyShort
       ? '- 一律不開槓桿（1 倍）：做多為現貨買進；做空只限標示「可以做多或做空」的市場，虛擬貨幣以 USDT 永續合約 1 倍放空，股票以融券放空，不使用其他槓桿或融資。'
       : '- 只考慮現貨買進（做多），不放空，也不使用槓桿、期貨、永續合約或融資融券。',
-    ...(anyShort ? ['- 標的標示「做空：不可」時只能做多或觀望；標示無法確認時，做空前要在 note 提醒自行確認能否放空。'] : []),
+    ...(anyShort
+      ? ['- 標的標示「做空：不可」時只能做多或觀望；標示無法確認時，做空前要在 note 提醒自行確認能否放空。']
+      : []),
     '',
     '判斷順序：',
     '1. 趨勢（必要條件，決定方向）',
     '   - 以 EMA20、EMA50、EMA200 判斷短、中、長期趨勢，以 ADX 與 ±DI 評估趨勢強弱與方向；ADX > 25 是趨勢確認的參考，不是絕對門檻。',
     '   - 做多：優先考慮收盤價在 EMA50 之上、EMA20 > EMA50 且 EMA50 向上、+DI > −DI 的行情；中長期趨勢明顯偏空時不做多。',
-    ...(anyShort ? [
-      '   - 做空：優先考慮收盤價在 EMA50 之下、EMA20 < EMA50 且 EMA50 向下、−DI > +DI 的行情；中長期趨勢明顯偏多時不做空。',
-      '   - 均線糾結、ADX 偏低且 ±DI 接近等趨勢不明確的情況，觀望。',
-    ] : []),
+    ...(anyShort
+      ? [
+          '   - 做空：優先考慮收盤價在 EMA50 之下、EMA20 < EMA50 且 EMA50 向下、−DI > +DI 的行情；中長期趨勢明顯偏多時不做空。',
+          '   - 均線糾結、ADX 偏低且 ±DI 接近等趨勢不明確的情況，觀望。',
+        ]
+      : []),
     '2. 動能與量能（確認）',
     '   - MACD 看動能方向、柱狀體的變化與可能的背離；RSI 看動能、過熱與超賣。',
     anyShort
@@ -292,7 +334,9 @@ export function buildSignalPrompt(plan, { now, timeZone }) {
     '各欄位：',
     '- symbol：與資料標題相同的代號，例如 BTC、2330、NVDA。',
     '- action："trade"（可以做單）或 "wait"（觀望）。',
-    anyShort ? '- direction："long"（做多）或 "short"（做空）；觀望時填 "none"。' : '- direction：做多填 "long"；觀望時填 "none"。',
+    anyShort
+      ? '- direction："long"（做多）或 "short"（做空）；觀望時填 "none"。'
+      : '- direction：做多填 "long"；觀望時填 "none"。',
     '- entryType："market"（現價進場）或 "limit"（限價，等待更好的價位）；觀望時填 "none"。',
     anyShort
       ? '- entry、takeProfit、stopLoss：做多必須「止損 < 進場 < 止盈」，做空必須「止盈 < 進場 < 止損」；小數位數與該標的的資料相同；價格單位與該市場相同：虛擬貨幣與美股為美元，台股為新台幣。觀望時都填 0。'
@@ -328,7 +372,7 @@ export function parseSignals(text, plan) {
   } catch {
     throw new Error('AI 回覆的做單建議不是有效的 JSON');
   }
-  if (!data || typeof data !== 'object' || analyzableMarkets(plan).some((market) => !Array.isArray(data[market.key]))) {
+  if (!data || typeof data !== 'object' || analyzableMarkets(plan).some(market => !Array.isArray(data[market.key]))) {
     throw new Error('AI 回覆的做單建議格式不符');
   }
 
@@ -343,22 +387,24 @@ export function parseSignals(text, plan) {
     }
 
     // 指定的代號：依設定順序，每個一筆
-    const signals = items.map((item) => {
+    const signals = items.map(item => {
       if (replies.has(item.symbol)) return normalizeSignal(replies.get(item.symbol), item, market, warnings);
       warnings.push(`AI 沒有回覆 ${item.symbol} 的分析，顯示為觀望`);
       return { ...baseSignal(item), action: 'wait', reason: 'AI 沒有回覆這個標的的分析。', note: '' };
     });
 
     // AUTO：其餘回覆中，候選裡可以做單的標的，依 AI 的順序最多 autoLimit 個
-    const autoSignals = !market.auto ? [] : [...replies]
-      .filter(([symbol]) => !items.some((item) => item.symbol === symbol))
-      .map(([symbol, reply]) => {
-        const item = autoItems.find((candidate) => candidate.symbol === symbol);
-        if (!item) warnings.push(`AI 挑選的 ${symbol} 不在候選中，已略過`);
-        return item ? normalizeSignal(reply, item, market, warnings) : null;
-      })
-      .filter((signal) => signal?.action === 'trade')
-      .slice(0, autoLimitOf(market));
+    const autoSignals = !market.auto
+      ? []
+      : [...replies]
+          .filter(([symbol]) => !items.some(item => item.symbol === symbol))
+          .map(([symbol, reply]) => {
+            const item = autoItems.find(candidate => candidate.symbol === symbol);
+            if (!item) warnings.push(`AI 挑選的 ${symbol} 不在候選中，已略過`);
+            return item ? normalizeSignal(reply, item, market, warnings) : null;
+          })
+          .filter(signal => signal?.action === 'trade')
+          .slice(0, autoLimitOf(market));
     return { ...market, analyzed: autoItems.length, signals, autoSignals, warnings };
   });
 }
@@ -387,19 +433,33 @@ function normalizeSignal(reply, item, market, warnings) {
   if (reply.action !== 'trade') return { ...base, action: 'wait' };
 
   const direction = directionOf(reply);
-  const [entry, takeProfit, stopLoss] = [reply.entry, reply.takeProfit, reply.stopLoss]
-    .map((value) => (Number.isFinite(value) && value > 0 ? roundPrice(value, market.key, item.symbol, item.price) : Number.NaN));
-  const checked = direction === 'short' && !market.allowShort
-    ? { problem: '這個市場未開放做空' }
-    : direction === 'short' && item.shortable === false
-      ? { problem: SHORT_UNAVAILABLE[market.key] }
-      : checkSignal({ entry, takeProfit, stopLoss, entryType: reply.entryType, direction }, { market: market.key, symbol: item.symbol, price: item.price });
+  const [entry, takeProfit, stopLoss] = [reply.entry, reply.takeProfit, reply.stopLoss].map(value =>
+    Number.isFinite(value) && value > 0 ? roundPrice(value, market.key, item.symbol, item.price) : Number.NaN,
+  );
+  const checked =
+    direction === 'short' && !market.allowShort
+      ? { problem: '這個市場未開放做空' }
+      : direction === 'short' && item.shortable === false
+        ? { problem: SHORT_UNAVAILABLE[market.key] }
+        : checkSignal(
+            { entry, takeProfit, stopLoss, entryType: reply.entryType, direction },
+            { market: market.key, symbol: item.symbol, price: item.price },
+          );
   if (checked.problem) {
     warnings.push(`${item.symbol} 的價位檢查未通過（${checked.problem}），改為觀望`);
     const suffix = `（價位檢查未通過：${checked.problem}，改為觀望）`;
     return { ...base, action: 'wait', reason: `${truncate(reason, REASON_MAX - suffix.length)}${suffix}` };
   }
-  return { ...base, action: 'trade', direction, entryType: checked.entryType, entry, takeProfit, stopLoss, riskReward: checked.riskReward };
+  return {
+    ...base,
+    action: 'trade',
+    direction,
+    entryType: checked.entryType,
+    entry,
+    takeProfit,
+    stopLoss,
+    riskReward: checked.riskReward,
+  };
 }
 
 // 無法放空時的說明
@@ -421,7 +481,7 @@ const SHORT_UNAVAILABLE = {
  */
 function checkSignal({ entry, takeProfit, stopLoss, entryType, direction }, { market, symbol, price }) {
   if (![entry, takeProfit, stopLoss].every(Number.isFinite)) return { problem: '價位必須大於 0' };
-  const text = (value) => formatPrice(value, price);
+  const text = value => formatPrice(value, price);
   const short = direction === 'short';
   if (short ? !(takeProfit < entry && entry < stopLoss) : !(stopLoss < entry && entry < takeProfit)) {
     return {
@@ -434,11 +494,15 @@ function checkSignal({ entry, takeProfit, stopLoss, entryType, direction }, { ma
   const adverse = ((entry - price) / price) * (short ? -1 : 1);
   const [worse, better] = short ? ['低於', '高於'] : ['高於', '低於'];
   if (adverse > MARKET_ENTRY_GAP) {
-    return { problem: `進場 ${text(entry)} ${worse}現價 ${text(price)} 超過 ${MARKET_ENTRY_GAP * 100}%，屬於${short ? '追空' : '追價'}` };
+    return {
+      problem: `進場 ${text(entry)} ${worse}現價 ${text(price)} 超過 ${MARKET_ENTRY_GAP * 100}%，屬於${short ? '追空' : '追價'}`,
+    };
   }
-  if (adverse < -MAX_ENTRY_GAP) return { problem: `進場 ${text(entry)} ${better}現價 ${text(price)} 超過 ${MAX_ENTRY_GAP * 100}%` };
+  if (adverse < -MAX_ENTRY_GAP)
+    return { problem: `進場 ${text(entry)} ${better}現價 ${text(price)} 超過 ${MAX_ENTRY_GAP * 100}%` };
   const type = (entryType === 'limit' && adverse < 0) || adverse < -MARKET_ENTRY_GAP ? 'limit' : 'market';
   const ratio = riskReward({ entry, takeProfit, stopLoss }, tradingCosts(market, symbol, direction), direction);
-  if (ratio < MIN_RISK_REWARD) return { problem: `扣除交易成本後風險報酬比 1:${ratio.toFixed(2)}，低於 1:${MIN_RISK_REWARD}` };
+  if (ratio < MIN_RISK_REWARD)
+    return { problem: `扣除交易成本後風險報酬比 1:${ratio.toFixed(2)}，低於 1:${MIN_RISK_REWARD}` };
   return { entryType: type, riskReward: ratio };
 }

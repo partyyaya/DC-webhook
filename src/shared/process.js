@@ -34,15 +34,15 @@ export function runProcess(bin, args, { cwd, input, timeoutMs, label, missingHin
     }, timeoutMs);
 
     // 收集程式的標準輸出與錯誤輸出
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    child.stdout.setEncoding('utf8').on('data', chunk => {
       stdout += chunk;
     });
-    child.stderr.setEncoding('utf8').on('data', (chunk) => {
+    child.stderr.setEncoding('utf8').on('data', chunk => {
       stderr += chunk;
     });
 
     // 無法啟動程式（最常見是找不到執行檔，也就是還沒安裝 CLI）
-    child.on('error', (err) => {
+    child.on('error', err => {
       clearTimeout(timer);
       reject(err.code === 'ENOENT' ? new Error(`找不到 ${label}（${bin}），${missingHint}`) : err);
     });

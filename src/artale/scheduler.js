@@ -1,6 +1,6 @@
 /**
  * 常駐排程入口（npm run artale:schedule）：
- * 啟動時依分類篇數上限檢查第一頁，之後只在指定星期與時段內，每隔固定分鐘檢查一次。
+ * 啟動時先檢查一次，之後官網與 IG 共用 schedule 設定的星期、時段及間隔。
  * 預設為每週二 08:20～17:20、每 60 分鐘一次（08:20、09:20、…、17:20），以台灣時間計算。
  * 排程在 env/artale.js 的 schedule 調整（days、start、end、intervalMinutes、timeZone），時間計算邏輯在 schedule.js。
  *
@@ -37,7 +37,7 @@ const { schedule } = config;
 /**
  * 執行一次檢查。
  *   - 內容轉譯錯誤：轉出來的內容不可信，停止整個排程程式（不再輪詢），等人工確認官網結構後再重新啟動。
- *   - 其他錯誤：記錄後繼續排程；版本更新重試最新三篇，其他分類仍需在該輪時間範圍內。
+ *   - 其他錯誤：記錄後繼續排程；版本更新重試最新三篇，IG 重新比對近 7 天的公開貼文，其他分類仍需在該輪時間範圍內。
  */
 async function check(options = {}) {
   try {
@@ -45,7 +45,9 @@ async function check(options = {}) {
   } catch (err) {
     if (err instanceof ContentParseError) {
       logError(`內容轉譯錯誤，未發送任何訊息到 Discord：${err.message}`);
-      logError('官網的網頁結構可能已改變，排程已停止。修正 src/artale/client.js 的解析規則後，請重新執行 npm run artale:schedule。');
+      logError(
+        '官網的網頁結構可能已改變，排程已停止。修正 src/artale/client.js 的解析規則後，請重新執行 npm run artale:schedule。',
+      );
       process.exit(2);
     }
     logError(`執行失敗：${err.message}`);
@@ -67,8 +69,8 @@ async function sleepUntil(target) {
 
 log(`排程模式啟動：${describeSchedule(schedule)}；共 ${config.targets.length} 個 Webhook`);
 
-// 啟動時不受星期與時段限制；後續版本更新持續比對最新三篇，其他分類套用回溯時間區間。
-log('啟動時先檢查一次第一頁公告。');
+// 啟動時不受星期與時段限制；後續版本更新持續比對最新三篇，其他官網分類套用回溯時間區間。
+log('啟動時先檢查一次所有已選分類。');
 await check({ startup: true });
 
 // 主迴圈：算出下一次檢查時間 → 等到該時間 → 檢查，一直重複。

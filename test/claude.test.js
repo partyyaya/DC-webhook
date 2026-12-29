@@ -7,8 +7,10 @@ import { summarizeWithAi } from '../src/shared/ai.js';
 import { summarizeWithClaude } from '../src/shared/claude.js';
 
 const OUTPUT_SCHEMA = {
-  type: 'object', properties: { summary: { type: 'string' } },
-  required: ['summary'], additionalProperties: false,
+  type: 'object',
+  properties: { summary: { type: 'string' } },
+  required: ['summary'],
+  additionalProperties: false,
 };
 
 // 假的 Claude Code CLI：ok 把收到的參數與 stdin 放進結果（有 --json-schema 時放進 structured_output）；
@@ -59,7 +61,9 @@ after(() => rm(dir, { recursive: true, force: true }));
 const valueOf = (args, flag) => args[args.indexOf(flag) + 1];
 
 test('以 claude -p 非互動模式呼叫，提示詞從 stdin 傳入；預設不提供任何工具、不保存對話、不讀取個人設定', async () => {
-  const { args, input, cwd } = JSON.parse(await summarizeWithClaude('請摘要這篇公告', { bin: bins.ok, model: 'sonnet', timeoutMs: 10_000 }));
+  const { args, input, cwd } = JSON.parse(
+    await summarizeWithClaude('請摘要這篇公告', { bin: bins.ok, model: 'sonnet', timeoutMs: 10_000 }),
+  );
 
   assert.equal(input, '請摘要這篇公告');
   assert.equal(args[0], '-p');
@@ -68,7 +72,8 @@ test('以 claude -p 非互動模式呼叫，提示詞從 stdin 傳入；預設�
   assert.equal(valueOf(args, '--setting-sources'), '');
   assert.equal(valueOf(args, '--model'), 'sonnet');
   for (const flag of ['--no-session-persistence', '--strict-mcp-config']) assert.ok(args.includes(flag));
-  for (const flag of ['--allowedTools', '--json-schema', '--input-format', '--verbose']) assert.ok(!args.includes(flag), flag);
+  for (const flag of ['--allowedTools', '--json-schema', '--input-format', '--verbose'])
+    assert.ok(!args.includes(flag), flag);
   // 在空的暫存資料夾執行，看不到專案檔案
   assert.ok(path.basename(cwd).startsWith('dcwebhook-claude-'));
 
@@ -84,14 +89,19 @@ test('指定 JSON Schema 時以 --json-schema 傳入，回傳 structured_output 
 });
 
 test('需要網路搜尋時只提供 WebSearch、WebFetch 並免確認', async () => {
-  const { args } = JSON.parse(await summarizeWithClaude('搜尋新聞', { bin: bins.ok, timeoutMs: 10_000, webSearch: true }));
+  const { args } = JSON.parse(
+    await summarizeWithClaude('搜尋新聞', { bin: bins.ok, timeoutMs: 10_000, webSearch: true }),
+  );
   assert.equal(valueOf(args, '--tools'), 'WebSearch,WebFetch');
   assert.equal(valueOf(args, '--allowedTools'), 'WebSearch,WebFetch');
 });
 
 test('附加圖片時改用 stream-json，把圖片（base64）與提示詞放在同一則訊息，並從最後的結果事件取得回覆', async () => {
   const reply = await summarizeWithClaude('看圖', {
-    bin: bins.ok, timeoutMs: 10_000, schema: OUTPUT_SCHEMA, images: [images['a.png'], images['b.JPG']],
+    bin: bins.ok,
+    timeoutMs: 10_000,
+    schema: OUTPUT_SCHEMA,
+    images: [images['a.png'], images['b.JPG']],
   });
   const { args, input } = JSON.parse(reply);
   assert.equal(valueOf(args, '--input-format'), 'stream-json');
@@ -103,8 +113,14 @@ test('附加圖片時改用 stream-json，把圖片（base64）與提示詞放�
     message: {
       role: 'user',
       content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from('89504e47', 'hex').toString('base64') } },
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from('ffd8ffe0', 'hex').toString('base64') } },
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: 'image/png', data: Buffer.from('89504e47', 'hex').toString('base64') },
+        },
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from('ffd8ffe0', 'hex').toString('base64') },
+        },
         { type: 'text', text: '看圖' },
       ],
     },
@@ -113,7 +129,11 @@ test('附加圖片時改用 stream-json，把圖片（base64）與提示詞放�
 
 test('不支援的圖片格式不執行 CLI，直接說明支援的格式', async () => {
   await assert.rejects(
-    summarizeWithClaude('看圖', { bin: path.join(dir, 'missing-claude'), timeoutMs: 10_000, images: [images['c.bmp']] }),
+    summarizeWithClaude('看圖', {
+      bin: path.join(dir, 'missing-claude'),
+      timeoutMs: 10_000,
+      images: [images['c.bmp']],
+    }),
     /不支援此圖片格式[\s\S]*\.png/,
   );
 });
@@ -147,14 +167,23 @@ test('找不到 Claude Code CLI 時立即回報安裝方式', async () => {
 });
 
 test('Claude Code CLI 逾時會被終止', async () => {
-  await assert.rejects(summarizeWithClaude('x', { bin: bins.hang, timeoutMs: 300 }), /Claude Code CLI 執行失敗：超過 300ms 逾時/);
+  await assert.rejects(
+    summarizeWithClaude('x', { bin: bins.hang, timeoutMs: 300 }),
+    /Claude Code CLI 執行失敗：超過 300ms 逾時/,
+  );
 });
 
 test('summarizeWithAi 依 provider 選擇 Claude 或 Codex（預設 Codex），名稱錯誤時拋錯', async () => {
   const { args } = JSON.parse(await summarizeWithAi('x', { provider: 'claude', bin: bins.ok, timeoutMs: 10_000 }));
   assert.equal(args[0], '-p');
   const missing = path.join(dir, 'missing-cli');
-  await assert.rejects(summarizeWithAi('x', { provider: 'codex', bin: missing, timeoutMs: 10_000 }), /找不到 Codex CLI/);
+  await assert.rejects(
+    summarizeWithAi('x', { provider: 'codex', bin: missing, timeoutMs: 10_000 }),
+    /找不到 Codex CLI/,
+  );
   await assert.rejects(summarizeWithAi('x', { bin: missing, timeoutMs: 10_000 }), /找不到 Codex CLI/);
-  await assert.rejects(summarizeWithAi('x', { provider: 'gemini', bin: missing, timeoutMs: 10_000 }), /AI_PROVIDER 只能是 codex 或 claude/);
+  await assert.rejects(
+    summarizeWithAi('x', { provider: 'gemini', bin: missing, timeoutMs: 10_000 }),
+    /AI_PROVIDER 只能是 codex 或 claude/,
+  );
 });

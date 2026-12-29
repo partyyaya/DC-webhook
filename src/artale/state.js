@@ -26,7 +26,7 @@ export function hashAnnouncement({ title, content }) {
   return createHash('sha256').update(`${title}\n\n${content}`).digest('hex');
 }
 
-const notifiedOf = (entry) => ({ notified: Array.isArray(entry?.notified) ? entry.notified : [] });
+const notifiedOf = entry => ({ notified: Array.isArray(entry?.notified) ? entry.notified : [] });
 
 /**
  * 讀取已發送紀錄檔。
@@ -42,7 +42,7 @@ export async function loadState(file) {
     state = JSON.parse(await readFile(file, 'utf8'));
   } catch (err) {
     if (err.code === 'ENOENT') return { targets: {} };
-    throw new Error(`讀取狀態檔 ${file} 失敗：${err.message}`);
+    throw new Error(`讀取狀態檔 ${file} 失敗：${err.message}`, { cause: err });
   }
   const targets = {};
   for (const [webhookId, entry] of Object.entries(state?.targets ?? {})) {
@@ -88,8 +88,8 @@ export async function saveState(file, state) {
  * @returns {{changed: boolean, kind: 'new' | 'updated' | 'unchanged'}}
  */
 export function detectChange(state, id, hash) {
-  const versions = state.notified.filter((version) => version.id === id);
-  if (versions.some((version) => version.hash === hash)) return { changed: false, kind: 'unchanged' };
+  const versions = state.notified.filter(version => version.id === id);
+  if (versions.some(version => version.hash === hash)) return { changed: false, kind: 'unchanged' };
   return { changed: true, kind: versions.length > 0 ? 'updated' : 'new' };
 }
 

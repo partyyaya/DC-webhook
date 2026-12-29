@@ -17,13 +17,20 @@ import path from 'node:path';
 import { runProcess } from './process.js';
 
 const LABEL = 'Claude Code CLI';
-const MISSING_HINT = '請先安裝並登入（npm install -g @anthropic-ai/claude-code && claude auth login），或用 CLAUDE_BIN 指定執行檔路徑';
+const MISSING_HINT =
+  '請先安裝並登入（npm install -g @anthropic-ai/claude-code && claude auth login），或用 CLAUDE_BIN 指定執行檔路徑';
 
 // 網路搜尋使用的內建工具
 const WEB_TOOLS = 'WebSearch,WebFetch';
 
 // 可附加的圖片格式（依副檔名判斷）
-const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+const IMAGE_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+};
 
 /**
  * 呼叫 Claude Code CLI 產生摘要。
@@ -52,12 +59,16 @@ export async function summarizeWithClaude(prompt, { bin, model, timeoutMs, schem
   //   --json-schema               要求最終回覆符合指定的 JSON Schema
   const args = [
     '-p',
-    ...(streaming ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
-    '--tools', webSearch ? WEB_TOOLS : '',
+    ...(streaming
+      ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+      : ['--output-format', 'json']),
+    '--tools',
+    webSearch ? WEB_TOOLS : '',
     ...(webSearch ? ['--allowedTools', WEB_TOOLS] : []),
     '--no-session-persistence',
     '--strict-mcp-config',
-    '--setting-sources', '',
+    '--setting-sources',
+    '',
   ];
   if (schema) args.push('--json-schema', JSON.stringify(schema));
   if (model) args.push('--model', model);
@@ -68,7 +79,13 @@ export async function summarizeWithClaude(prompt, { bin, model, timeoutMs, schem
   try {
     let stdout;
     try {
-      ({ stdout } = await runProcess(bin, args, { cwd: workDir, input, timeoutMs, label: LABEL, missingHint: MISSING_HINT }));
+      ({ stdout } = await runProcess(bin, args, {
+        cwd: workDir,
+        input,
+        timeoutMs,
+        label: LABEL,
+        missingHint: MISSING_HINT,
+      }));
     } catch (err) {
       // 失敗時 CLI 仍會輸出結果 JSON，錯誤原因（例如模型不存在、額度不足）放在 result
       const detail = describeError(findResult(err.stdout ?? ''));
@@ -93,8 +110,12 @@ async function imageMessage(prompt, images) {
   const content = [];
   for (const file of images) {
     const mediaType = IMAGE_TYPES[path.extname(file).toLowerCase()];
-    if (!mediaType) throw new Error(`${LABEL} 不支援此圖片格式：${file}（支援 ${Object.keys(IMAGE_TYPES).join('、')}）`);
-    content.push({ type: 'image', source: { type: 'base64', media_type: mediaType, data: (await readFile(file)).toString('base64') } });
+    if (!mediaType)
+      throw new Error(`${LABEL} 不支援此圖片格式：${file}（支援 ${Object.keys(IMAGE_TYPES).join('、')}）`);
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: mediaType, data: (await readFile(file)).toString('base64') },
+    });
   }
   content.push({ type: 'text', text: prompt });
   return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
@@ -123,8 +144,8 @@ function findResult(stdout) {
 function describeError(result) {
   if (!result) return '';
   const messages = [result.result, ...(Array.isArray(result.errors) ? result.errors : [])]
-    .map((message) => (typeof message === 'string' ? message : message ? JSON.stringify(message) : ''))
-    .filter((message) => message.trim());
+    .map(message => (typeof message === 'string' ? message : message ? JSON.stringify(message) : ''))
+    .filter(message => message.trim());
   return messages.join('\n').trim().slice(-2000);
 }
 

@@ -15,15 +15,38 @@ export { MAX_NEWS_COUNT } from '../shared/news.js';
 
 // 常見幣種的中文或全名，寫進提示詞幫助 AI 辨識；不在表內的幣種只寫代號
 const COIN_NAMES = {
-  BTC: '比特幣', ETH: '以太坊', ADA: 'Cardano', SOL: 'Solana', XRP: 'XRP', DOGE: '狗狗幣', BNB: 'BNB',
-  DOT: 'Polkadot', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: '萊特幣', TRX: 'TRON', USDT: '泰達幣', USDC: 'USD Coin',
-  SNEK: 'Cardano 生態迷因幣 Snek', MIDNIGHT: 'Midnight Network，Cardano 的隱私夥伴鏈，代幣 NIGHT',
+  BTC: '比特幣',
+  ETH: '以太坊',
+  ADA: 'Cardano',
+  SOL: 'Solana',
+  XRP: 'XRP',
+  DOGE: '狗狗幣',
+  BNB: 'BNB',
+  DOT: 'Polkadot',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+  LTC: '萊特幣',
+  TRX: 'TRON',
+  USDT: '泰達幣',
+  USDC: 'USD Coin',
+  SNEK: 'Cardano 生態迷因幣 Snek',
+  MIDNIGHT: 'Midnight Network，Cardano 的隱私夥伴鏈，代幣 NIGHT',
 };
 
 // 幣種全名換成代號：設定檔或 AI 回覆寫全名時，才能正確判斷優先順序
 const COIN_ALIASES = {
-  BITCOIN: 'BTC', ETHEREUM: 'ETH', ETHER: 'ETH', CARDANO: 'ADA', SOLANA: 'SOL', RIPPLE: 'XRP',
-  DOGECOIN: 'DOGE', POLKADOT: 'DOT', AVALANCHE: 'AVAX', CHAINLINK: 'LINK', LITECOIN: 'LTC', TETHER: 'USDT',
+  BITCOIN: 'BTC',
+  ETHEREUM: 'ETH',
+  ETHER: 'ETH',
+  CARDANO: 'ADA',
+  SOLANA: 'SOL',
+  RIPPLE: 'XRP',
+  DOGECOIN: 'DOGE',
+  POLKADOT: 'DOT',
+  AVALANCHE: 'AVAX',
+  CHAINLINK: 'LINK',
+  LITECOIN: 'LTC',
+  TETHER: 'USDT',
   NIGHT: 'MIDNIGHT', // Midnight Network 的代幣代號為 NIGHT，統一成設定檔常用的 MIDNIGHT
 };
 
@@ -41,8 +64,12 @@ function toCoinCode(value) {
  * @returns {string[]} 大寫幣種代號
  */
 export function parseCoins(text, name = 'news.priorityCoins') {
-  const coins = String(text).split(',').map((part) => part.trim()).filter(Boolean).map(toCoinCode);
-  if (coins.length === 0 || coins.some((coin) => !/^[A-Z0-9]{2,10}$/.test(coin))) {
+  const coins = String(text)
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(toCoinCode);
+  if (coins.length === 0 || coins.some(coin => !/^[A-Z0-9]{2,10}$/.test(coin))) {
     throw new Error(`${name} 格式錯誤：「${text}」，請使用逗號分隔的幣種代號，例如 BTC,ADA,ETH`);
   }
   return [...new Set(coins)];
@@ -72,7 +99,10 @@ export const NEWS_SCHEMA = {
  * @returns {string}
  */
 export function buildNewsPrompt({ from, to, timeZone, economyCount, coinCount, priorityCoins }) {
-  const coinList = priorityCoins.map((coin, index) => `  ${index + 1}. ${coin}${COIN_NAMES[coin] && COIN_NAMES[coin] !== coin ? `（${COIN_NAMES[coin]}）` : ''}`);
+  const coinList = priorityCoins.map(
+    (coin, index) =>
+      `  ${index + 1}. ${coin}${COIN_NAMES[coin] && COIN_NAMES[coin] !== coin ? `（${COIN_NAMES[coin]}）` : ''}`,
+  );
   return [
     '你是財經新聞編輯。請使用網路搜尋，找出下列時間範圍內發布的新聞，以繁體中文（台灣用語）整理，填入指定的 JSON 欄位。',
     '',
@@ -117,7 +147,9 @@ function cryptoRules(coinCount, priorityCoins) {
   const covered = priorityCoins.slice(0, coinCount);
   const rules = [`- ${covered.join('、')} 每個幣種至少 1 則：選該幣種在時間範圍內最重要的新聞。`];
   if (coinCount < priorityCoins.length) {
-    rules.push(`- 篇數上限 ${coinCount} 則少於幣種數量，依優先順序只選前 ${coinCount} 個幣種，每個幣種 1 則；前面的幣種在時間範圍內完全沒有相關新聞時，才由下一個幣種遞補。`);
+    rules.push(
+      `- 篇數上限 ${coinCount} 則少於幣種數量，依優先順序只選前 ${coinCount} 個幣種，每個幣種 1 則；前面的幣種在時間範圍內完全沒有相關新聞時，才由下一個幣種遞補。`,
+    );
   } else {
     rules.push('- 某個幣種在時間範圍內完全沒有相關新聞時才跳過，不要用其他幣種的新聞冒充。');
   }
@@ -156,16 +188,21 @@ export function parseNews(text, { economyCount, coinCount, priorityCoins }) {
   }
 
   const seenUrls = new Set();
-  const clean = (list, withCoins) => list
-    .map((item) => normalizeItem(item, withCoins))
-    .filter((item) => {
-      if (!item || seenUrls.has(item.url)) return false;
-      seenUrls.add(item.url);
-      return true;
-    });
+  const clean = (list, withCoins) =>
+    list
+      .map(item => normalizeItem(item, withCoins))
+      .filter(item => {
+        if (!item || seenUrls.has(item.url)) return false;
+        seenUrls.add(item.url);
+        return true;
+      });
 
   const economy = clean(data.economy, false).slice(0, economyCount);
-  const crypto = selectByPriority(clean(data.crypto, true), { priority: priorityCoins, count: coinCount, codesOf: (item) => item.coins });
+  const crypto = selectByPriority(clean(data.crypto, true), {
+    priority: priorityCoins,
+    count: coinCount,
+    codesOf: item => item.coins,
+  });
 
   if (economy.length === 0 && crypto.length === 0) {
     throw new Error('AI 沒有找到任何符合時間範圍的新聞');
@@ -185,7 +222,7 @@ function normalizeItem(item, withCoins) {
   if (!news) return null;
   if (withCoins) {
     const coins = (Array.isArray(item.coins) ? item.coins : [])
-      .filter((coin) => typeof coin === 'string' && coin.trim())
+      .filter(coin => typeof coin === 'string' && coin.trim())
       .map(toCoinCode);
     news.coins = [...new Set(coins)];
   }

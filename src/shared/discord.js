@@ -40,10 +40,20 @@ export async function getWebhookProfile(webhookUrl, options = {}) {
 /** 驗證 Webhook 路徑，避免將訊息刪除誤送成刪除 Webhook 本身；錯誤不包含 token。 */
 export function parseWebhookUrl(value) {
   let url;
-  try { url = new URL(value); } catch { throw new Error('Discord Webhook 網址格式錯誤'); }
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('Discord Webhook 網址格式錯誤');
+  }
   const hosts = ['discord.com', 'discordapp.com', 'canary.discord.com', 'ptb.discord.com'];
-  if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.port || url.username || url.password
-    || !/^\/api(?:\/v\d+)?\/webhooks\/\d+\/[A-Za-z0-9._-]+\/?$/.test(url.pathname)) {
+  if (
+    url.protocol !== 'https:' ||
+    !hosts.includes(url.hostname) ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !/^\/api(?:\/v\d+)?\/webhooks\/\d+\/[A-Za-z0-9._-]+\/?$/.test(url.pathname)
+  ) {
     throw new Error('請提供有效的 Discord Webhook 網址（包含 Webhook ID 與 token）');
   }
   const threadId = url.searchParams.get('thread_id');
@@ -75,9 +85,18 @@ async function requestWebhook(webhookUrl, method, messageId, payload, { timeoutM
     message.allowed_mentions = NO_MENTIONS;
     if (files.length === 0) return { headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) };
     const form = new FormData();
-    message.attachments = [...(message.attachments ?? []), ...files.map((file, index) => ({ id: index, filename: file.name }))];
+    message.attachments = [
+      ...(message.attachments ?? []),
+      ...files.map((file, index) => ({ id: index, filename: file.name })),
+    ];
     form.set('payload_json', JSON.stringify(message));
-    files.forEach((file, index) => form.set(`files[${index}]`, new Blob([file.data], { type: file.contentType ?? 'application/octet-stream' }), file.name));
+    files.forEach((file, index) =>
+      form.set(
+        `files[${index}]`,
+        new Blob([file.data], { type: file.contentType ?? 'application/octet-stream' }),
+        file.name,
+      ),
+    );
     return { body: form };
   };
 
@@ -90,7 +109,7 @@ async function requestWebhook(webhookUrl, method, messageId, payload, { timeoutM
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      // 不沿用可能含有完整請求網址的底層錯誤。
+      // eslint-disable-next-line preserve-caught-error -- 底層錯誤可能包含完整 Webhook 網址及 token。
       throw new Error(`Discord Webhook ${action}失敗：${err.name === 'TimeoutError' ? '請求逾時' : '無法連線'}`);
     }
     if (res.ok) return res.status === 204 ? null : res.json();
@@ -100,14 +119,16 @@ async function requestWebhook(webhookUrl, method, messageId, payload, { timeoutM
     if (res.status === 429 && attempt < maxAttempts) {
       const retryAfterSeconds = Number(parseJson(body)?.retry_after ?? res.headers.get('retry-after') ?? 1);
       const delay = Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0 ? retryAfterSeconds : 1;
-      await new Promise((resolve) => setTimeout(resolve, Math.ceil(delay * 1000)));
+      await new Promise(resolve => setTimeout(resolve, Math.ceil(delay * 1000)));
       continue;
     }
 
     // 其他錯誤（例如 Webhook 網址錯誤、已被刪除），錯誤訊息不包含網址以免洩漏 Webhook token。
     // 附上 HTTP 狀態碼，讓呼叫端可區分「訊息已不存在（404）」與其他失敗。
     const code = parseJson(body)?.code;
-    const error = new Error(`Discord Webhook ${action}失敗：HTTP ${res.status}${Number.isInteger(code) ? `（Discord 錯誤碼 ${code}）` : ''}`);
+    const error = new Error(
+      `Discord Webhook ${action}失敗：HTTP ${res.status}${Number.isInteger(code) ? `（Discord 錯誤碼 ${code}）` : ''}`,
+    );
     error.status = res.status;
     throw error;
   }

@@ -25,9 +25,21 @@
     "signal:schedule": "node src/signal/scheduler.js",
     "signal:webhook": "node src/signal/webhook.js",
     "webhook": "node src/webhook.js",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "npm run lint -- --fix",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,json}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,json}\"",
+    "check": "npm run lint && npm run format:check && npm test"
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3"
   }
 }

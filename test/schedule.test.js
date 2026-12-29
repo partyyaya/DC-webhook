@@ -14,10 +14,17 @@ import {
 } from '../src/shared/schedule.js';
 
 const tuesday = (overrides = {}) =>
-  createSchedule({ days: '2', start: '08:20', end: '17:20', intervalMinutes: 60, timeZone: 'Asia/Taipei', ...overrides });
+  createSchedule({
+    days: '2',
+    start: '08:20',
+    end: '17:20',
+    intervalMinutes: 60,
+    timeZone: 'Asia/Taipei',
+    ...overrides,
+  });
 
 // 台灣時間 → Date，例如 taipei('2026-11-17 08:20')
-const taipei = (text) => new Date(`${text.replace(' ', 'T')}:00+08:00`);
+const taipei = text => new Date(`${text.replace(' ', 'T')}:00+08:00`);
 
 test('解析星期設定：單一、範圍、逗號，7 與 0 都代表週日', () => {
   assert.deepEqual([...parseDays('2')], [2]);
@@ -96,7 +103,13 @@ test('以排程時區格式化時間', () => {
 });
 
 test('每日一次的排程：說明文字、下一次時間與當天已到的時間點', () => {
-  const daily = createSchedule({ days: '1-7', start: '08:00', end: '08:00', intervalMinutes: 1440, timeZone: 'Asia/Taipei' });
+  const daily = createSchedule({
+    days: '1-7',
+    start: '08:00',
+    end: '08:00',
+    intervalMinutes: 1440,
+    timeZone: 'Asia/Taipei',
+  });
   assert.equal(describeSchedule(daily), '每天 08:00 執行一次（時區 Asia/Taipei）');
   assert.equal(nextRunTime(taipei('2026-11-18 07:59'), daily).getTime(), taipei('2026-11-18 08:00').getTime());
   assert.equal(nextRunTime(taipei('2026-11-18 08:00'), daily).getTime(), taipei('2026-11-19 08:00').getTime());
@@ -106,15 +119,27 @@ test('每日一次的排程：說明文字、下一次時間與當天已到的�
   assert.equal(latestRunTimeToday(taipei('2026-11-18 23:59'), daily).getTime(), taipei('2026-11-18 08:00').getTime());
 
   // 平日才發送：週六（2026-11-21）沒有排程時間點
-  const weekdays = createSchedule({ days: '1-5', start: '08:00', end: '08:00', intervalMinutes: 1440, timeZone: 'Asia/Taipei' });
+  const weekdays = createSchedule({
+    days: '1-5',
+    start: '08:00',
+    end: '08:00',
+    intervalMinutes: 1440,
+    timeZone: 'Asia/Taipei',
+  });
   assert.equal(describeSchedule(weekdays), '每週一、週二、週三、週四、週五 08:00 執行一次（時區 Asia/Taipei）');
   assert.equal(latestRunTimeToday(taipei('2026-11-21 12:00'), weekdays), null);
   assert.equal(nextRunTime(taipei('2026-11-21 12:00'), weekdays).getTime(), taipei('2026-11-23 08:00').getTime());
 });
 
 test('多次排程時，當天已到的時間點為最近一次', () => {
-  assert.equal(latestRunTimeToday(taipei('2026-11-17 10:00'), tuesday()).getTime(), taipei('2026-11-17 09:20').getTime());
-  assert.equal(latestRunTimeToday(taipei('2026-11-17 23:00'), tuesday()).getTime(), taipei('2026-11-17 17:20').getTime());
+  assert.equal(
+    latestRunTimeToday(taipei('2026-11-17 10:00'), tuesday()).getTime(),
+    taipei('2026-11-17 09:20').getTime(),
+  );
+  assert.equal(
+    latestRunTimeToday(taipei('2026-11-17 23:00'), tuesday()).getTime(),
+    taipei('2026-11-17 17:20').getTime(),
+  );
   assert.equal(latestRunTimeToday(taipei('2026-11-18 10:00'), tuesday()), null);
 });
 

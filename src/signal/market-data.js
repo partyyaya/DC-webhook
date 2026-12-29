@@ -48,8 +48,34 @@ const CONCURRENCY = 4;
 const RETRY_DELAY_MS = 2000;
 // AUTO 排除的幣：穩定幣、法幣、包裝幣與貴金屬代幣，不適合做技術分析的單
 const EXCLUDED_COINS = new Set([
-  'USDC', 'FDUSD', 'TUSD', 'USDP', 'DAI', 'BUSD', 'USDE', 'PYUSD', 'USD1', 'XUSD', 'BFUSD', 'RLUSD', 'USDS', 'FRAX', 'GUSD', 'USDD',
-  'EUR', 'EURI', 'AEUR', 'EURC', 'TRY', 'BRL', 'WBTC', 'WBETH', 'BETH', 'STETH', 'PAXG', 'XAUT',
+  'USDC',
+  'FDUSD',
+  'TUSD',
+  'USDP',
+  'DAI',
+  'BUSD',
+  'USDE',
+  'PYUSD',
+  'USD1',
+  'XUSD',
+  'BFUSD',
+  'RLUSD',
+  'USDS',
+  'FRAX',
+  'GUSD',
+  'USDD',
+  'EUR',
+  'EURI',
+  'AEUR',
+  'EURC',
+  'TRY',
+  'BRL',
+  'WBTC',
+  'WBETH',
+  'BETH',
+  'STETH',
+  'PAXG',
+  'XAUT',
 ]);
 
 /**
@@ -65,7 +91,7 @@ export async function getJson(url, { timeoutMs = 20_000 } = {}) {
     return await requestJson(url, timeoutMs);
   } catch (err) {
     if (!err.retryable) throw err;
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
     return requestJson(url, timeoutMs);
   }
 }
@@ -73,9 +99,16 @@ export async function getJson(url, { timeoutMs = 20_000 } = {}) {
 async function requestJson(url, timeoutMs) {
   let response;
   try {
-    response = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    response = await fetch(url, {
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch (err) {
-    const error = new Error(err.name === 'TimeoutError' ? `連線逾時（${Math.round(timeoutMs / 1000)} 秒）` : `連線失敗：${err.cause?.code ?? err.message}`);
+    const error = new Error(
+      err.name === 'TimeoutError'
+        ? `連線逾時（${Math.round(timeoutMs / 1000)} 秒）`
+        : `連線失敗：${err.cause?.code ?? err.message}`,
+    );
     error.retryable = true;
     throw error;
   }
@@ -99,31 +132,49 @@ async function requestJson(url, timeoutMs) {
 
 /** 只保留已收盤的 K 線，並以最後一根（可能尚未收盤）的收盤價作為現價。 */
 function closedCandles(all, now) {
-  return all.filter((candle) => candle.closeTime <= now);
+  return all.filter(candle => candle.closeTime <= now);
 }
 
 // ---- 虛擬貨幣 ----
 
 async function binanceCandles(pair, interval, { timeoutMs }) {
-  const rows = await getJson(`${URLS.binance}/api/v3/klines?symbol=${pair}&interval=${INTERVALS[interval].binance}&limit=${CANDLE_LIMIT}`, { timeoutMs });
+  const rows = await getJson(
+    `${URLS.binance}/api/v3/klines?symbol=${pair}&interval=${INTERVALS[interval].binance}&limit=${CANDLE_LIMIT}`,
+    { timeoutMs },
+  );
   if (!Array.isArray(rows) || rows.length === 0) throw new Error('沒有 K 線資料');
   // [開盤時間, 開, 高, 低, 收, 成交量, 收盤時間（最後 1 毫秒）, ...]
-  return rows.map((row) => ({
-    time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]),
+  return rows.map(row => ({
+    time: Number(row[0]),
+    open: Number(row[1]),
+    high: Number(row[2]),
+    low: Number(row[3]),
+    close: Number(row[4]),
+    volume: Number(row[5]),
     closeTime: Number(row[6]) + 1,
   }));
 }
 
 async function bybitCandles(pair, interval, { timeoutMs }) {
-  const data = await getJson(`${URLS.bybit}/v5/market/kline?category=spot&symbol=${pair}&interval=${INTERVALS[interval].bybit}&limit=${CANDLE_LIMIT}`, { timeoutMs });
+  const data = await getJson(
+    `${URLS.bybit}/v5/market/kline?category=spot&symbol=${pair}&interval=${INTERVALS[interval].bybit}&limit=${CANDLE_LIMIT}`,
+    { timeoutMs },
+  );
   if (data?.retCode !== 0) throw new Error(data?.retMsg || `retCode ${data?.retCode}`);
   const rows = data.result?.list;
   if (!Array.isArray(rows) || rows.length === 0) throw new Error('沒有 K 線資料');
   // 新到舊排列：[開盤時間, 開, 高, 低, 收, 成交量, 成交額]
-  return rows.map((row) => ({
-    time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]),
-    closeTime: Number(row[0]) + INTERVALS[interval].ms,
-  })).sort((a, b) => a.time - b.time);
+  return rows
+    .map(row => ({
+      time: Number(row[0]),
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5]),
+      closeTime: Number(row[0]) + INTERVALS[interval].ms,
+    }))
+    .sort((a, b) => a.time - b.time);
 }
 
 /** Bitget 公開行情 API（spot 現貨、mix 合約）：成功時 code 為 '00000'。 */
@@ -140,15 +191,24 @@ async function bitgetCandles(pair, interval, { timeoutMs }) {
   // 日線一次最多 300 根：不足時以歷史 K 線往前補（一次最多 200 根）；補不到時沿用已取得的資料
   if (rows.length < CANDLE_LIMIT) {
     const first = Number(rows[0][0]);
-    const older = await bitgetData(`history-candles?symbol=${pair}&granularity=${granularity}&endTime=${first}&limit=${Math.min(200, CANDLE_LIMIT - rows.length)}`, timeoutMs)
-      .catch(() => []);
-    rows = [...(Array.isArray(older) ? older : []).filter((row) => Number(row[0]) < first), ...rows];
+    const older = await bitgetData(
+      `history-candles?symbol=${pair}&granularity=${granularity}&endTime=${first}&limit=${Math.min(200, CANDLE_LIMIT - rows.length)}`,
+      timeoutMs,
+    ).catch(() => []);
+    rows = [...(Array.isArray(older) ? older : []).filter(row => Number(row[0]) < first), ...rows];
   }
   // 舊到新排列：[開盤時間, 開, 高, 低, 收, 成交量, USDT 成交額, 成交額]
-  return rows.map((row) => ({
-    time: Number(row[0]), open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]), volume: Number(row[5]),
-    closeTime: Number(row[0]) + INTERVALS[interval].ms,
-  })).sort((a, b) => a.time - b.time);
+  return rows
+    .map(row => ({
+      time: Number(row[0]),
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+      volume: Number(row[5]),
+      closeTime: Number(row[0]) + INTERVALS[interval].ms,
+    }))
+    .sort((a, b) => a.time - b.time);
 }
 
 /**
@@ -164,7 +224,11 @@ async function bitgetCandles(pair, interval, { timeoutMs }) {
 export async function fetchCryptoCandles(symbol, interval, { now, timeoutMs }) {
   const pair = `${symbol}USDT`;
   const errors = [];
-  for (const [source, load] of [['Binance', binanceCandles], ['Bybit', bybitCandles], ['Bitget', bitgetCandles]]) {
+  for (const [source, load] of [
+    ['Binance', binanceCandles],
+    ['Bybit', bybitCandles],
+    ['Bitget', bitgetCandles],
+  ]) {
     try {
       const all = await load(pair, interval, { timeoutMs });
       return { source, ticker: pair, candles: closedCandles(all, now), price: all.at(-1).close, priceTime: now };
@@ -190,9 +254,12 @@ export async function fetchCryptoCandles(symbol, interval, { now, timeoutMs }) {
  * @returns {Promise<{source: string, ticker: string, candles: object[], price: number, priceTime: number}>}
  */
 export async function fetchStockCandles(market, symbol, interval, { now, timeoutMs, exchange }) {
-  const tickers = market === 'us'
-    ? [symbol.replace('.', '-')]
-    : exchange === 'tpex' ? [`${symbol}.TWO`, `${symbol}.TW`] : [`${symbol}.TW`, `${symbol}.TWO`];
+  const tickers =
+    market === 'us'
+      ? [symbol.replace('.', '-')]
+      : exchange === 'tpex'
+        ? [`${symbol}.TWO`, `${symbol}.TW`]
+        : [`${symbol}.TW`, `${symbol}.TWO`];
   const errors = [];
   for (const ticker of tickers) {
     try {
@@ -211,7 +278,7 @@ async function yahooCandles(ticker, interval, { now, timeoutMs }) {
   const url = `${URLS.yahoo}/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${daily ? '1d' : '60m'}&range=${YAHOO_RANGES[interval]}&includePrePost=false`;
   const data = await getJson(url, { timeoutMs });
   const result = data?.chart?.result?.[0];
-  const notFound = (message) => Object.assign(new Error(message), { status: 404 });
+  const notFound = message => Object.assign(new Error(message), { status: 404 });
   if (!result) throw notFound(data?.chart?.error?.description ?? '沒有資料');
   const { meta = {}, timestamp = [], indicators } = result;
   const quote = indicators?.quote?.[0] ?? {};
@@ -222,11 +289,15 @@ async function yahooCandles(ticker, interval, { now, timeoutMs }) {
       const close = quote.close?.[i];
       const factor = Number.isFinite(adjclose?.[i]) && close > 0 ? adjclose[i] / close : 1;
       return {
-        time: time * 1000, open: quote.open?.[i] * factor, high: quote.high?.[i] * factor, low: quote.low?.[i] * factor, close: close * factor,
+        time: time * 1000,
+        open: quote.open?.[i] * factor,
+        high: quote.high?.[i] * factor,
+        low: quote.low?.[i] * factor,
+        close: close * factor,
         volume: quote.volume?.[i] ?? 0,
       };
     })
-    .filter((bar) => [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite));
+    .filter(bar => [bar.open, bar.high, bar.low, bar.close].every(Number.isFinite));
   if (bars.length === 0) throw notFound('沒有 K 線資料');
 
   const all = daily ? yahooDaily(bars, meta) : yahooIntraday(bars, meta, interval);
@@ -244,11 +315,11 @@ async function yahooCandles(ticker, interval, { now, timeoutMs }) {
 /** 日線：屬於目前（或今天）交易時段的那一根，在收盤後才算已收盤；之前的都已收盤。 */
 function yahooDaily(bars, meta) {
   const regular = meta.currentTradingPeriod?.regular;
-  if (!regular) return bars.map((bar) => ({ ...bar, closeTime: bar.time }));
+  if (!regular) return bars.map(bar => ({ ...bar, closeTime: bar.time }));
   const start = regular.start * 1000;
   const end = regular.end * 1000;
   // 日線的時間是交易日的開盤時間；保留半天的誤差
-  return bars.map((bar) => ({ ...bar, closeTime: bar.time >= start - 12 * HOUR_MS && bar.time < end ? end : bar.time }));
+  return bars.map(bar => ({ ...bar, closeTime: bar.time >= start - 12 * HOUR_MS && bar.time < end ? end : bar.time }));
 }
 
 /**
@@ -258,8 +329,8 @@ function yahooDaily(bars, meta) {
 function yahooIntraday(bars, meta, interval) {
   const sessions = tradingSessions(meta, bars);
   const hourly = bars
-    .map((bar) => ({ ...bar, session: sessions.find((session) => bar.time >= session.start && bar.time < session.end) }))
-    .filter((bar) => bar.session);
+    .map(bar => ({ ...bar, session: sessions.find(session => bar.time >= session.start && bar.time < session.end) }))
+    .filter(bar => bar.session);
   if (interval === '1h') {
     return hourly.map(({ session, ...bar }) => ({ ...bar, closeTime: Math.min(bar.time + HOUR_MS, session.end) }));
   }
@@ -291,8 +362,10 @@ function tradingSessions(meta, bars) {
   const periods = [
     ...(Array.isArray(meta.tradingPeriods) ? meta.tradingPeriods.flat() : []),
     meta.currentTradingPeriod?.regular,
-  ].filter((period) => Number.isFinite(period?.start) && Number.isFinite(period?.end));
-  const sessions = [...new Map(periods.map((period) => [period.start, { start: period.start * 1000, end: period.end * 1000 }])).values()];
+  ].filter(period => Number.isFinite(period?.start) && Number.isFinite(period?.end));
+  const sessions = [
+    ...new Map(periods.map(period => [period.start, { start: period.start * 1000, end: period.end * 1000 }])).values(),
+  ];
   if (sessions.length > 0) return sessions.sort((a, b) => a.start - b.start);
 
   const offset = (meta.gmtoffset ?? 0) * 1000;
@@ -309,7 +382,10 @@ function tradingSessions(meta, bars) {
 // ---- 台股清單與 AUTO 候選 ----
 
 /** 股票名稱去掉空白與證交所標示用的結尾星號，例如「國巨*」→「國巨」。 */
-const cleanName = (value) => String(value ?? '').trim().replace(/\*+$/, '');
+const cleanName = value =>
+  String(value ?? '')
+    .trim()
+    .replace(/\*+$/, '');
 
 /**
  * 取得上市與上櫃股票的代號、名稱與前一交易日成交金額（證交所、櫃買中心 OpenAPI）。
@@ -322,13 +398,21 @@ export async function fetchTwStockList({ timeoutMs } = {}) {
   if (twse.status === 'rejected' && tpex.status === 'rejected') {
     throw new Error(`無法取得台股清單（證交所：${twse.reason.message}；櫃買中心：${tpex.reason.message}）`);
   }
-  const rows = (result) => (result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : []);
+  const rows = result => (result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : []);
   return [
-    ...rows(twse).map((row) => ({ symbol: String(row.Code ?? '').trim(), name: cleanName(row.Name), exchange: 'twse', tradeValue: Number(row.TradeValue) || 0 })),
-    ...rows(tpex).map((row) => ({
-      symbol: String(row.SecuritiesCompanyCode ?? '').trim(), name: cleanName(row.CompanyName), exchange: 'tpex', tradeValue: Number(row.TransactionAmount) || 0,
+    ...rows(twse).map(row => ({
+      symbol: String(row.Code ?? '').trim(),
+      name: cleanName(row.Name),
+      exchange: 'twse',
+      tradeValue: Number(row.TradeValue) || 0,
     })),
-  ].filter((row) => row.symbol);
+    ...rows(tpex).map(row => ({
+      symbol: String(row.SecuritiesCompanyCode ?? '').trim(),
+      name: cleanName(row.CompanyName),
+      exchange: 'tpex',
+      tradeValue: Number(row.TransactionAmount) || 0,
+    })),
+  ].filter(row => row.symbol);
 }
 
 /**
@@ -349,19 +433,42 @@ export async function fetchAutoCandidates(market, { limit = AUTO_CANDIDATES, tim
 
 async function cryptoCandidates(limit, timeoutMs) {
   const sources = [
-    ['Binance', async () => (await getJson(`${URLS.binance}/api/v3/ticker/24hr?type=MINI`, { timeoutMs })).map((row) => ({
-      pair: row.symbol, last: Number(row.lastPrice), high: Number(row.highPrice), low: Number(row.lowPrice), turnover: Number(row.quoteVolume),
-    }))],
-    ['Bybit', async () => {
-      const data = await getJson(`${URLS.bybit}/v5/market/tickers?category=spot`, { timeoutMs });
-      if (data?.retCode !== 0) throw new Error(data?.retMsg || `retCode ${data?.retCode}`);
-      return data.result.list.map((row) => ({
-        pair: row.symbol, last: Number(row.lastPrice), high: Number(row.highPrice24h), low: Number(row.lowPrice24h), turnover: Number(row.turnover24h),
-      }));
-    }],
-    ['Bitget', async () => (await bitgetData('tickers', timeoutMs)).map((row) => ({
-      pair: row.symbol, last: Number(row.lastPr), high: Number(row.high24h), low: Number(row.low24h), turnover: Number(row.usdtVolume),
-    }))],
+    [
+      'Binance',
+      async () =>
+        (await getJson(`${URLS.binance}/api/v3/ticker/24hr?type=MINI`, { timeoutMs })).map(row => ({
+          pair: row.symbol,
+          last: Number(row.lastPrice),
+          high: Number(row.highPrice),
+          low: Number(row.lowPrice),
+          turnover: Number(row.quoteVolume),
+        })),
+    ],
+    [
+      'Bybit',
+      async () => {
+        const data = await getJson(`${URLS.bybit}/v5/market/tickers?category=spot`, { timeoutMs });
+        if (data?.retCode !== 0) throw new Error(data?.retMsg || `retCode ${data?.retCode}`);
+        return data.result.list.map(row => ({
+          pair: row.symbol,
+          last: Number(row.lastPrice),
+          high: Number(row.highPrice24h),
+          low: Number(row.lowPrice24h),
+          turnover: Number(row.turnover24h),
+        }));
+      },
+    ],
+    [
+      'Bitget',
+      async () =>
+        (await bitgetData('tickers', timeoutMs)).map(row => ({
+          pair: row.symbol,
+          last: Number(row.lastPr),
+          high: Number(row.high24h),
+          low: Number(row.low24h),
+          turnover: Number(row.usdtVolume),
+        })),
+    ],
   ];
   const errors = [];
   for (const [source, load] of sources) {
@@ -376,11 +483,17 @@ async function cryptoCandidates(limit, timeoutMs) {
 
 /** USDT 交易對依 24 小時成交額排序，排除穩定幣等（24 小時內價格都在 1 美元附近的也視為穩定幣）。 */
 function pickCoins(rows, limit) {
-  const pegged = (row) => row.low > 0 && row.high / row.low < 1.01 && Math.abs(row.last - 1) < 0.03;
+  const pegged = row => row.low > 0 && row.high / row.low < 1.01 && Math.abs(row.last - 1) < 0.03;
   return rows
-    .filter((row) => typeof row.pair === 'string' && row.pair.endsWith('USDT'))
-    .map((row) => ({ ...row, symbol: row.pair.slice(0, -4) }))
-    .filter((row) => SYMBOL_RULES.crypto.pattern.test(row.symbol) && !EXCLUDED_COINS.has(row.symbol) && !pegged(row) && row.turnover > 0)
+    .filter(row => typeof row.pair === 'string' && row.pair.endsWith('USDT'))
+    .map(row => ({ ...row, symbol: row.pair.slice(0, -4) }))
+    .filter(
+      row =>
+        SYMBOL_RULES.crypto.pattern.test(row.symbol) &&
+        !EXCLUDED_COINS.has(row.symbol) &&
+        !pegged(row) &&
+        row.turnover > 0,
+    )
     .sort((a, b) => b.turnover - a.turnover)
     .slice(0, limit)
     .map(({ symbol }) => ({ symbol }));
@@ -389,7 +502,7 @@ function pickCoins(rows, limit) {
 /** 上市櫃普通股（4 位數、非 0 開頭，不含 ETF）依前一交易日成交金額排序。 */
 function twCandidates(list, limit) {
   return list
-    .filter((row) => /^[1-9]\d{3}$/.test(row.symbol) && row.tradeValue > 0)
+    .filter(row => /^[1-9]\d{3}$/.test(row.symbol) && row.tradeValue > 0)
     .sort((a, b) => b.tradeValue - a.tradeValue)
     .slice(0, limit)
     .map(({ symbol, name, exchange }) => ({ symbol, name, exchange }));
@@ -397,13 +510,18 @@ function twCandidates(list, limit) {
 
 /** Yahoo Finance 成交量最大的股票中，股價 5 美元以上的依成交金額排序。 */
 async function usCandidates(limit, timeoutMs) {
-  const data = await getJson(`${URLS.yahoo}/v1/finance/screener/predefined/saved?scrIds=most_actives&count=100`, { timeoutMs });
+  const data = await getJson(`${URLS.yahoo}/v1/finance/screener/predefined/saved?scrIds=most_actives&count=100`, {
+    timeoutMs,
+  });
   const quotes = data?.finance?.result?.[0]?.quotes;
   if (!Array.isArray(quotes)) throw new Error('Yahoo Finance 熱門股清單格式不符');
   return quotes
-    .filter((quote) => quote.quoteType === 'EQUITY' && typeof quote.symbol === 'string' && quote.regularMarketPrice >= 5)
-    .map((quote) => ({ symbol: normalizeSymbol('us', quote.symbol), turnover: quote.regularMarketPrice * (quote.regularMarketVolume ?? 0) }))
-    .filter((quote) => SYMBOL_RULES.us.pattern.test(quote.symbol))
+    .filter(quote => quote.quoteType === 'EQUITY' && typeof quote.symbol === 'string' && quote.regularMarketPrice >= 5)
+    .map(quote => ({
+      symbol: normalizeSymbol('us', quote.symbol),
+      turnover: quote.regularMarketPrice * (quote.regularMarketVolume ?? 0),
+    }))
+    .filter(quote => SYMBOL_RULES.us.pattern.test(quote.symbol))
     .sort((a, b) => b.turnover - a.turnover)
     .slice(0, limit)
     .map(({ symbol }) => ({ symbol }));
@@ -423,27 +541,31 @@ async function usCandidates(limit, timeoutMs) {
 export async function fetchShortableSymbols(market, { timeoutMs } = {}) {
   const loaders = {
     crypto: [
-      async () => (await getJson(`${URLS.binanceFutures}/fapi/v1/ticker/price`, { timeoutMs })).map((row) => row.symbol),
+      async () => (await getJson(`${URLS.binanceFutures}/fapi/v1/ticker/price`, { timeoutMs })).map(row => row.symbol),
       async () => {
         const data = await getJson(`${URLS.bybit}/v5/market/tickers?category=linear`, { timeoutMs });
         if (data?.retCode !== 0) throw new Error(data?.retMsg || `retCode ${data?.retCode}`);
-        return data.result.list.map((row) => row.symbol);
+        return data.result.list.map(row => row.symbol);
       },
-      async () => (await bitgetData('tickers', timeoutMs, 'mix', 'productType=USDT-FUTURES')).map((row) => row.symbol),
+      async () => (await bitgetData('tickers', timeoutMs, 'mix', 'productType=USDT-FUTURES')).map(row => row.symbol),
     ],
     // 融券限額大於 0，且註記沒有 X（停止融券）
     tw: [
-      async () => (await getJson(URLS.twseMargin, { timeoutMs }))
-        .filter((row) => Number(row['融券限額']) > 0 && !String(row['註記'] ?? '').includes('X'))
-        .map((row) => String(row['股票代號']).trim()),
-      async () => (await getJson(URLS.tpexMargin, { timeoutMs }))
-        .filter((row) => Number(row.ShortSaleQuota) > 0)
-        .map((row) => String(row.SecuritiesCompanyCode).trim()),
+      async () =>
+        (await getJson(URLS.twseMargin, { timeoutMs }))
+          .filter(row => Number(row['融券限額']) > 0 && !String(row['註記'] ?? '').includes('X'))
+          .map(row => String(row['股票代號']).trim()),
+      async () =>
+        (await getJson(URLS.tpexMargin, { timeoutMs }))
+          .filter(row => Number(row.ShortSaleQuota) > 0)
+          .map(row => String(row.SecuritiesCompanyCode).trim()),
     ],
   }[market];
   if (!loaders) return null;
-  const results = await Promise.allSettled(loaders.map((load) => load()));
-  const lists = results.filter((result) => result.status === 'fulfilled' && Array.isArray(result.value)).map((result) => result.value);
+  const results = await Promise.allSettled(loaders.map(load => load()));
+  const lists = results
+    .filter(result => result.status === 'fulfilled' && Array.isArray(result.value))
+    .map(result => result.value);
   return lists.length > 0 ? new Set(lists.flat()) : null;
 }
 
@@ -483,11 +605,11 @@ async function mapLimit(items, limit, fn) {
  *   loaded     成功取得資料的標的數量（指定代號與 AUTO 合計）
  */
 export async function prepareMarkets(markets, { now, timeoutMs }) {
-  const enabled = MARKETS.filter((market) => markets[market.key] && isMarketEnabled(markets[market.key]));
+  const enabled = MARKETS.filter(market => markets[market.key] && isMarketEnabled(markets[market.key]));
   // 台股名稱與上市／上櫃；取得失敗時只顯示代號，並依序嘗試上市與上櫃
   let twList = null;
-  if (enabled.some((market) => market.key === 'tw')) {
-    twList = await fetchTwStockList({ timeoutMs }).catch((err) => {
+  if (enabled.some(market => market.key === 'tw')) {
+    twList = await fetchTwStockList({ timeoutMs }).catch(err => {
       logError(`[台股] 無法取得股票名稱清單，只顯示代號：${err.message}`);
       return null;
     });
@@ -497,49 +619,77 @@ export async function prepareMarkets(markets, { now, timeoutMs }) {
   for (const market of enabled) {
     const { auto, symbols, interval, allowShort = false, includeChart = false } = markets[market.key];
     const entry = {
-      key: market.key, interval, auto, allowShort, includeChart, mixed: auto && symbols.length > 0, autoLimit: auto ? autoPickLimit(symbols.length) : 0,
-      candidates: 0, loaded: 0, items: [], autoItems: [], errors: [], failure: null,
+      key: market.key,
+      interval,
+      auto,
+      allowShort,
+      includeChart,
+      mixed: auto && symbols.length > 0,
+      autoLimit: auto ? autoPickLimit(symbols.length) : 0,
+      candidates: 0,
+      loaded: 0,
+      items: [],
+      autoItems: [],
+      errors: [],
+      failure: null,
     };
     result.push(entry);
     // 可以做空時，確認哪些標的能放空（null 代表無法確認）
-    const shortable = allowShort
-      ? await fetchShortableSymbols(market.key, { timeoutMs }).catch(() => null)
-      : null;
-    if (allowShort && !shortable && market.key !== 'us') logError(`[${market.name}] 無法取得可放空的標的清單，做空前請自行確認`);
-    const canShort = (symbol) => {
+    const shortable = allowShort ? await fetchShortableSymbols(market.key, { timeoutMs }).catch(() => null) : null;
+    if (allowShort && !shortable && market.key !== 'us')
+      logError(`[${market.name}] 無法取得可放空的標的清單，做空前請自行確認`);
+    const canShort = symbol => {
       if (!allowShort) return false;
       if (!shortable) return null;
       return shortable.has(market.key === 'crypto' ? `${symbol}USDT` : symbol);
     };
 
     // 取得多個標的的 K 線並計算指標；單一標的失敗只記錄錯誤
-    const load = async (targets) => {
-      const rows = await mapLimit(targets, CONCURRENCY, async (target) => {
+    const load = async targets => {
+      const rows = await mapLimit(targets, CONCURRENCY, async target => {
         try {
-          const data = market.key === 'crypto'
-            ? await fetchCryptoCandles(target.symbol, interval, { now, timeoutMs })
-            : await fetchStockCandles(market.key, target.symbol, interval, { now, timeoutMs, exchange: target.exchange });
+          const data =
+            market.key === 'crypto'
+              ? await fetchCryptoCandles(target.symbol, interval, { now, timeoutMs })
+              : await fetchStockCandles(market.key, target.symbol, interval, {
+                  now,
+                  timeoutMs,
+                  exchange: target.exchange,
+                });
           const { candles, ...rest } = data;
           const lastTime = candles.at(-1)?.time;
           if (lastTime !== undefined && now - lastTime > STALE_DAYS[market.key] * 24 * 60 * 60 * 1000) {
-            throw new Error(`最後一根已收盤 K 線為 ${new Date(lastTime).toISOString().slice(0, 10)}，資料可能已停止更新`);
+            throw new Error(
+              `最後一根已收盤 K 線為 ${new Date(lastTime).toISOString().slice(0, 10)}，資料可能已停止更新`,
+            );
           }
-          return { item: {
-            symbol: target.symbol, name: target.name ?? '', ...rest, shortable: canShort(target.symbol), snapshot: analyzeCandles(candles),
-            ...(includeChart ? { candles } : {}),
-          } };
+          return {
+            item: {
+              symbol: target.symbol,
+              name: target.name ?? '',
+              ...rest,
+              shortable: canShort(target.symbol),
+              snapshot: analyzeCandles(candles),
+              ...(includeChart ? { candles } : {}),
+            },
+          };
         } catch (err) {
           logError(`[${market.name} ${target.symbol}] ${err.message}`);
           return { error: { symbol: target.symbol, message: err.message } };
         }
       });
-      return { items: rows.filter((row) => row.item).map((row) => row.item), errors: rows.filter((row) => row.error).map((row) => row.error) };
+      return {
+        items: rows.filter(row => row.item).map(row => row.item),
+        errors: rows.filter(row => row.error).map(row => row.error),
+      };
     };
 
     // 指定的代號：每個都交給 AI 判斷，失敗的顯示在 Discord
     if (symbols.length > 0) {
-      const info = (symbol) => twList?.find((row) => row.symbol === symbol);
-      const { items, errors } = await load(symbols.map((symbol) => ({ symbol, name: info(symbol)?.name ?? '', exchange: info(symbol)?.exchange })));
+      const info = symbol => twList?.find(row => row.symbol === symbol);
+      const { items, errors } = await load(
+        symbols.map(symbol => ({ symbol, name: info(symbol)?.name ?? '', exchange: info(symbol)?.exchange })),
+      );
       entry.items = items;
       entry.errors = errors;
       entry.loaded += items.length;
@@ -551,7 +701,7 @@ export async function prepareMarkets(markets, { now, timeoutMs }) {
     try {
       if (market.key === 'tw' && !twList) throw new Error('無法取得台股清單');
       targets = (await fetchAutoCandidates(market.key, { limit: AUTO_CANDIDATES + symbols.length, timeoutMs, twList }))
-        .filter((target) => !symbols.includes(target.symbol))
+        .filter(target => !symbols.includes(target.symbol))
         .slice(0, AUTO_CANDIDATES);
       if (targets.length === 0) throw new Error('沒有候選標的');
     } catch (err) {
@@ -564,7 +714,9 @@ export async function prepareMarkets(markets, { now, timeoutMs }) {
     entry.loaded += items.length;
     if (items.length === 0) entry.failure = `所有候選標的都無法取得行情資料（${errors[0]?.message ?? '未知原因'}）`;
     // 只把趨勢明確的候選交給 AI：趨勢向上（可以做多），以及可以做空時趨勢向下、而且不確定無法放空的標的
-    entry.autoItems = items.filter((item) => isUptrend(item.snapshot) || (allowShort && item.shortable !== false && isDowntrend(item.snapshot)));
+    entry.autoItems = items.filter(
+      item => isUptrend(item.snapshot) || (allowShort && item.shortable !== false && isDowntrend(item.snapshot)),
+    );
   }
   return result;
 }

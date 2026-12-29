@@ -208,9 +208,18 @@ Webhook 的名稱與頭像可以被伺服器管理員在 Discord 頻道設定中
 
 ## 測試與開發
 
-```bash
-npm test
-```
+開發工具的相依套件需要 Node.js 22.18 以上。建議執行 `nvm install 22` 更新至 22.x，再用 `nvm use` 切換版本、`npm ci` 安裝套件。
+
+| 指令 | 用途 |
+| --- | --- |
+| `npm run check` | 依序執行 ESLint、格式檢查及測試，不改寫程式碼 |
+| `npm run lint` | 使用 ESLint 檢查 JavaScript |
+| `npm run lint:fix` | 自動修正 ESLint 能處理的問題 |
+| `npm run format:check` | 使用 Prettier 檢查 JavaScript 和 JSON 格式 |
+| `npm run format` | 套用 Prettier 格式並寫回檔案 |
+| `npm test` | 執行 Node.js 測試 |
+
+ESLint 與 Prettier 都會略過 `data/` 和 `env/` 內的正式設定，並檢查 `env/*.example.js`。Prettier 也會略過由 npm 管理的 `package-lock.json`。
 
 `src/shared/` 不依賴特定主題；各主題自行處理資料取得、篩選、摘要規則與排版，再呼叫共用工具。定期發送並取代前一次訊息的主題（Crypto、股票、技術指標）共用同一套發送流程與紀錄（`daily-digest.js`、`digest-state.js`），只需提供自己的內容產生方式與排版；Crypto 與股票每天發送一次，共用 `digest-scheduler.js` 的排程，技術指標則與 Artale 一樣在時段內每隔固定分鐘執行。
 

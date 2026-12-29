@@ -26,11 +26,13 @@ import { truncate } from '../shared/news.js';
 export const DISCLAIMER = '此通知為 AI 自動生成，不構成投資建議';
 // 最後一則訊息：免責聲明卡片，卡片底部以小字補充說明
 export const DISCLAIMER_MESSAGE = {
-  embeds: [{
-    description: `⚠️ **${DISCLAIMER}**`,
-    color: 0xf1c40f,
-    footer: { text: '技術指標僅反映過去的價格與成交量，實際交易請自行判斷並控制風險' },
-  }],
+  embeds: [
+    {
+      description: `⚠️ **${DISCLAIMER}**`,
+      color: 0xf1c40f,
+      footer: { text: '技術指標僅反映過去的價格與成交量，實際交易請自行判斷並控制風險' },
+    },
+  ],
 };
 // AUTO 沒有挑出任何標的時顯示（AI 找不到符合條件的標的，或市場不適合做單）
 export const NO_PICK_TEXT = '目前沒有符合做單條件的標的，或市場不適合做單，建議觀望。';
@@ -53,7 +55,7 @@ const MAX_EMBEDS = 10;
  * @returns {object[]}
  */
 export function buildDiscordMessages(results, { dateLabel, charts = new Map() }) {
-  const messages = results.map((market) => buildMarketMessage(market, charts));
+  const messages = results.map(market => buildMarketMessage(market, charts));
   if (messages.length > 0) messages[0].content = `# 技術分析｜${dateLabel}\n\n${messages[0].content}`;
   return [...messages, DISCLAIMER_MESSAGE];
 }
@@ -63,12 +65,14 @@ function buildMarketMessage(market, charts) {
   const autoSignals = market.autoSignals ?? [];
   const notes = [`🕒 ${INTERVALS[market.interval].label}`, `💵 價格單位：${info.unitNote}`];
   if (market.auto && !market.failure) {
-    notes.push(`🤖 AUTO：${market.mixed ? '另' : ''}從${info.autoUniverse}的 ${market.candidates} 個標的中篩選出${market.allowShort ? '趨勢明確' : '趨勢向上'}`
-      + `的 ${market.analyzed} 個，由 AI 挑選最多 ${market.autoLimit ?? AUTO_MAX_PICKS} 個`);
+    notes.push(
+      `🤖 AUTO：${market.mixed ? '另' : ''}從${info.autoUniverse}的 ${market.candidates} 個標的中篩選出${market.allowShort ? '趨勢明確' : '趨勢向上'}` +
+        `的 ${market.analyzed} 個，由 AI 挑選最多 ${market.autoLimit ?? AUTO_MAX_PICKS} 個`,
+    );
   }
 
   // 指定的代號（依設定順序）→ 無法取得行情的代號 → AUTO 挑選的標的（或沒有挑選、無法取得候選的說明）
-  const embeds = market.signals.map((signal) => signalEmbed(signal, info));
+  const embeds = market.signals.map(signal => signalEmbed(signal, info));
   for (const error of market.errors) {
     embeds.push({
       description: [
@@ -79,12 +83,18 @@ function buildMarketMessage(market, charts) {
     });
   }
   if (market.failure) {
-    embeds.push({ description: item('❌', `${info.name} AUTO`, `${truncate(market.failure, 300)}，本次略過。`), color: COLORS.error });
+    embeds.push({
+      description: item('❌', `${info.name} AUTO`, `${truncate(market.failure, 300)}，本次略過。`),
+      color: COLORS.error,
+    });
   } else if (market.auto && autoSignals.length === 0) {
-    embeds.push({ description: market.mixed ? `💤 **AUTO**：${NO_PICK_TEXT}` : `💤 ${NO_PICK_TEXT}`, color: COLORS.wait });
+    embeds.push({
+      description: market.mixed ? `💤 **AUTO**：${NO_PICK_TEXT}` : `💤 ${NO_PICK_TEXT}`,
+      color: COLORS.wait,
+    });
   } else {
     // 與指定代號混用時，在標的後面標示（AUTO），與指定的代號區分
-    embeds.push(...autoSignals.map((signal) => signalEmbed(signal, info, { autoTag: market.mixed })));
+    embeds.push(...autoSignals.map(signal => signalEmbed(signal, info, { autoTag: market.mixed })));
   }
   const visibleEmbeds = embeds.slice(0, MAX_EMBEDS);
   const files = [];
@@ -92,21 +102,24 @@ function buildMarketMessage(market, charts) {
     const chart = charts.get(`${market.key}:${signal.symbol}`);
     if (!market.includeChart || signal.action !== 'trade' || !chart) continue;
     // 以標的順序對應卡片，避免行情錯誤卡片造成 AUTO 的圖片放錯位置。
-    const index = market.signals.includes(signal) ? market.signals.indexOf(signal) : market.signals.length + market.errors.length + autoSignals.indexOf(signal);
+    const index = market.signals.includes(signal)
+      ? market.signals.indexOf(signal)
+      : market.signals.length + market.errors.length + autoSignals.indexOf(signal);
     if (!visibleEmbeds[index]) continue;
     visibleEmbeds[index].image = { url: `attachment://${chart.name}` };
     files.push(chart);
   }
   return {
-    content: `## ${info.heading}\n-# ${notes.join('・')}`, embeds: visibleEmbeds,
+    content: `## ${info.heading}\n-# ${notes.join('・')}`,
+    embeds: visibleEmbeds,
     ...(files.length > 0 ? { files } : {}),
   };
 }
 
 /** 單一標的的卡片。 */
 function signalEmbed(signal, info, { autoTag = false } = {}) {
-  const price = (value) => formatPrice(value, signal.price);
-  const percent = (value) => {
+  const price = value => formatPrice(value, signal.price);
+  const percent = value => {
     const change = ((value - signal.entry) / signal.entry) * 100;
     return `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`;
   };

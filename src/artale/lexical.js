@@ -43,12 +43,12 @@ export function lexicalToMarkdown(doc) {
  * @returns {string[]} 轉換結果中找不到的文字片段；空陣列代表內容完整
  */
 export function findMissingText(doc, markdown) {
-  const normalize = (text) => text.replace(/[\s>\\|]/g, '');
+  const normalize = text => text.replace(/[\s>\\|]/g, '');
   const output = normalize(markdown);
   const missing = [];
 
   // 走訪整棵樹，檢查每個帶有文字的節點
-  const walk = (node) => {
+  const walk = node => {
     if (typeof node.text === 'string') {
       const text = normalize(node.text);
       if (text && !output.includes(text)) missing.push(node.text.trim());
@@ -114,7 +114,7 @@ function renderNodes(nodes, depth) {
  */
 function renderInline(nodes) {
   return nodes
-    .map((node) => {
+    .map(node => {
       switch (node.type) {
         // 換行與 Tab
         case 'linebreak':
@@ -161,7 +161,7 @@ function renderBlock(node, depth) {
       return text
         ? text
             .split('\n')
-            .map((line) => (line ? `> ${line}` : '>'))
+            .map(line => (line ? `> ${line}` : '>'))
             .join('\n')
         : '';
     }
@@ -200,7 +200,7 @@ function renderList(list, depth) {
 
     // 這個項目本身的文字（排除巢狀清單）；有文字才輸出一行，並加上項目符號
     const text = renderNodes(
-      itemChildren.filter((child) => child.type !== 'list'),
+      itemChildren.filter(child => child.type !== 'list'),
       depth + 1,
     );
     if (text) {
@@ -210,7 +210,7 @@ function renderList(list, depth) {
     }
 
     // 這個項目底下的巢狀清單，往內縮一層
-    for (const nested of itemChildren.filter((child) => child.type === 'list')) {
+    for (const nested of itemChildren.filter(child => child.type === 'list')) {
       lines.push(renderList(nested, depth + 1));
     }
   }
@@ -244,19 +244,19 @@ function listMarker(listType, item, counter) {
 function renderTable(table) {
   // 把每一列轉成字串陣列；跨欄（colSpan > 1）的儲存格後面補空白格，讓欄位對齊
   const rows = (table.children ?? [])
-    .filter((row) => row.type === 'tablerow')
-    .map((row) =>
+    .filter(row => row.type === 'tablerow')
+    .map(row =>
       (row.children ?? [])
-        .filter((cell) => cell.type === 'tablecell')
-        .flatMap((cell) => [renderCell(cell), ...Array(Math.max((cell.colSpan ?? 1) - 1, 0)).fill('')]),
+        .filter(cell => cell.type === 'tablecell')
+        .flatMap(cell => [renderCell(cell), ...Array(Math.max((cell.colSpan ?? 1) - 1, 0)).fill('')]),
     );
 
   // 以最多欄位的那一列作為表格寬度；空表格不輸出
-  const width = Math.max(0, ...rows.map((cells) => cells.length));
+  const width = Math.max(0, ...rows.map(cells => cells.length));
   if (width === 0) return '';
 
   // 組出「| a | b |」格式的每一列，欄位不足的補空字串；第一列後面加上分隔線
-  const line = (cells) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? '').join(' | ')} |`;
+  const line = cells => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? '').join(' | ')} |`;
   return [line(rows[0]), `|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n');
 }
 

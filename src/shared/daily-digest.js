@@ -41,7 +41,9 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
   /** 確認至少設定了一個 Webhook。 */
   function assertTargets() {
     if (config.targets.length === 0) {
-      throw new Error(`尚未設定 Webhook：請在 env/${topic}.js 的 webhooks 填入至少一個 Webhook（範例見 env/${topic}.example.js）`);
+      throw new Error(
+        `尚未設定 Webhook：請在 env/${topic}.js 的 webhooks 填入至少一個 Webhook（範例見 env/${topic}.example.js）`,
+      );
     }
   }
 
@@ -56,7 +58,8 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
     if (!state.legacy) return { targets: state.targets, migrated: false };
     const { legacy } = state;
     const posts = await listPosts(config.discordMessagesFile).catch(() => []);
-    const owner = posts.find((post) => legacy.messageIds.includes(post.messageId))?.webhookId ?? config.targets[0]?.webhookId;
+    const owner =
+      posts.find(post => legacy.messageIds.includes(post.messageId))?.webhookId ?? config.targets[0]?.webhookId;
     const targets = { ...state.targets };
     if (owner && !targets[owner]) targets[owner] = legacy;
     return { targets, migrated: true };
@@ -64,7 +67,7 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
 
   /** 判斷所有 Webhook 今天是否都已發送完成。 */
   function isAllCompleted(state, today) {
-    return config.targets.every((target) => targetEntry(state, target.webhookId).completedDate === today);
+    return config.targets.every(target => targetEntry(state, target.webhookId).completedDate === today);
   }
 
   /**
@@ -82,7 +85,10 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
     if (Number.isNaN(runAt.getTime())) throw new Error('執行時間無效');
     const { timeZone } = config.schedule;
     const today = dateKeyInZone(runAt, timeZone);
-    const postOptions = { historyFile: config.discordMessagesFile, requestOptions: { timeoutMs: config.httpTimeoutMs } };
+    const postOptions = {
+      historyFile: config.discordMessagesFile,
+      requestOptions: { timeoutMs: config.httpTimeoutMs },
+    };
 
     // 正式執行時先檢查每個 Webhook 的名稱與頭像是否被更換；未設定提醒時不檢查，檢查失敗不影響新聞發送。
     // 提醒訊息不列入每日新聞紀錄，之後不會被刪除。
@@ -94,7 +100,9 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
 
     let state = await loadState();
     if (state.migrated && !dryRun) await saveDigestState(config.stateFile, state);
-    const pending = config.targets.filter((target) => force || !oncePerDay || targetEntry(state, target.webhookId).completedDate !== today);
+    const pending = config.targets.filter(
+      target => force || !oncePerDay || targetEntry(state, target.webhookId).completedDate !== today,
+    );
     if (!dryRun && pending.length === 0) {
       log(`今天（${today}）的${subject}已發送過，略過；需要重新發送請加上 --force。`);
       return { status: 'skipped', state };
@@ -106,20 +114,31 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
 
     // 預覽模式：只印出將刪除與發送的內容
     if (dryRun) {
-      log(`--dry-run：不刪除、不發送 Discord、不更新紀錄。共 ${config.targets.length} 個 Webhook，正式執行時每個 Webhook 先刪除自己前一次的${subject}訊息，再發送 ${messages.length} 則訊息：`);
-      for (const target of config.targets) log(`  ${describeTarget(target)}：將刪除 ${targetEntry(state, target.webhookId).messageIds.length} 則`);
+      log(
+        `--dry-run：不刪除、不發送 Discord、不更新紀錄。共 ${config.targets.length} 個 Webhook，正式執行時每個 Webhook 先刪除自己前一次的${subject}訊息，再發送 ${messages.length} 則訊息：`,
+      );
+      for (const target of config.targets)
+        log(`  ${describeTarget(target)}：將刪除 ${targetEntry(state, target.webhookId).messageIds.length} 則`);
       // 預覽列出附件名稱、格式與大小，不把整張 PNG 的二進位資料印到終端機。
-      console.log(JSON.stringify(messages.map(({ files, ...message }) => ({
-        ...message,
-        ...(files?.length ? { files: files.map(({ data, ...file }) => ({ ...file, bytes: data.byteLength })) } : {}),
-      })), null, 2));
+      console.log(
+        JSON.stringify(
+          messages.map(({ files, ...message }) => ({
+            ...message,
+            ...(files?.length
+              ? { files: files.map(({ data, ...file }) => ({ ...file, bytes: data.byteLength })) }
+              : {}),
+          })),
+          null,
+          2,
+        ),
+      );
       return { status: 'dry-run', state, news, messages };
     }
 
     // 步驟 2：逐一發送到尚未完成的 Webhook；單一 Webhook 失敗不影響其他 Webhook
     const failed = [];
     for (const target of pending) {
-      const say = (message) => log(`[${describeTarget(target)}] ${message}`);
+      const say = message => log(`[${describeTarget(target)}] ${message}`);
       try {
         state = await sendToTarget(target, state, { messages, today, postOptions, say });
       } catch (err) {
@@ -127,7 +146,8 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
         failed.push(describeTarget(target));
       }
     }
-    if (failed.length > 0) throw new Error(`${failed.join('、')} 發送失敗，詳見上方錯誤訊息；重試時只處理尚未完成的 Webhook`);
+    if (failed.length > 0)
+      throw new Error(`${failed.join('、')} 發送失敗，詳見上方錯誤訊息；重試時只處理尚未完成的 Webhook`);
     log(`${oncePerDay ? `今天（${today}）的` : '本次'}${subject}已發送完成，共 ${pending.length} 個 Webhook。`);
     return { status: 'sent', state, news, messages };
   }
@@ -152,10 +172,13 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
         await managePost('delete', url, { messageId, ...postOptions });
         say(`已刪除 Discord 訊息 ${messageId}。`);
       } catch (err) {
-        if (err.status !== 404) throw new Error(`刪除前一次的${subject}訊息 ${messageId} 失敗，未發送今天的${subject}：${err.message}`);
+        if (err.status !== 404)
+          throw new Error(`刪除前一次的${subject}訊息 ${messageId} 失敗，未發送今天的${subject}：${err.message}`, {
+            cause: err,
+          });
         say(`Discord 訊息 ${messageId} 已不存在（可能已手動刪除），略過。`);
       }
-      entry = { ...entry, messageIds: entry.messageIds.filter((id) => id !== messageId) };
+      entry = { ...entry, messageIds: entry.messageIds.filter(id => id !== messageId) };
       await save();
     }
 
@@ -163,7 +186,10 @@ export function createDailyDigest({ topic, config, collect, subject = '新聞', 
     // 訊息文字（只有卡片時改用第一張卡片）的第一行，去掉標題、引用與粗體等 Markdown 符號，作為紀錄用的標題
     for (const payload of messages) {
       const text = payload.content || payload.embeds?.[0]?.title || payload.embeds?.[0]?.description || '';
-      const title = text.split('\n')[0].replace(/^(?:#+|>)\s*/, '').replaceAll('**', '');
+      const title = text
+        .split('\n')[0]
+        .replace(/^(?:#+|>)\s*/, '')
+        .replaceAll('**', '');
       const post = await managePost('create', url, { payload, ...postOptions, metadata: { title } });
       entry = { ...entry, messageIds: [...entry.messageIds, post.messageId] };
       await save();

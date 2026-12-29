@@ -6,7 +6,7 @@
 const timestamp = () => new Date().toLocaleString('sv-SE', { hour12: false });
 
 // 一般訊息，輸出到 stdout
-export const log = (message) => console.log(`[${timestamp()}] ${message}`);
+export const log = message => console.log(`[${timestamp()}] ${message}`);
 
 // 錯誤訊息，輸出到 stderr
-export const logError = (message) => console.error(`[${timestamp()}] ${message}`);
+export const logError = message => console.error(`[${timestamp()}] ${message}`);

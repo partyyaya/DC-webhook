@@ -27,7 +27,12 @@ test('版本更新公告：整理更新項目，每項 50 字以內並附連結'
 });
 
 test('維護公告分別擷取時段與具體遊戲異動，排除維護套話與一般連線提醒', () => {
-  const announcement = { title: '維護公告', category: '維護', publishedAt: '2026.11.17 08:00', content: '維護及補償資訊' };
+  const announcement = {
+    title: '維護公告',
+    category: '維護',
+    publishedAt: '2026.11.17 08:00',
+    content: '維護及補償資訊',
+  };
   const prompt = buildSummaryPrompt(announcement, 'maintenance');
   assert.match(prompt, /periods：/);
   assert.match(prompt, /summary：/);
@@ -45,27 +50,62 @@ test('維護公告分別擷取時段與具體遊戲異動，排除維護套話�
 });
 
 test('維護摘要先列時間再列內容，去除空白及重複項目；未提供欄位內容時明確標示', () => {
-  assert.equal(parseMaintenanceSummary(JSON.stringify({
-    periods: [' 11/24 07:00～12:00（GMT+8） ', '11/24 07:00～12:00（GMT+8）', '', '平台維護：11/24 06:00～07:00'],
-    summary: [' 修正任務異常。 ', '', '修正任務異常。', '補償：經驗加倍券 2 張。\n維護後發放。'],
-  })), '維護時間：11/24 07:00～12:00（GMT+8）\n維護時間：平台維護：11/24 06:00～07:00\n\n維護內容：\n\n- 修正任務異常。\n\n- 補償：經驗加倍券 2 張。 維護後發放。');
+  assert.equal(
+    parseMaintenanceSummary(
+      JSON.stringify({
+        periods: [' 11/24 07:00～12:00（GMT+8） ', '11/24 07:00～12:00（GMT+8）', '', '平台維護：11/24 06:00～07:00'],
+        summary: [' 修正任務異常。 ', '', '修正任務異常。', '補償：經驗加倍券 2 張。\n維護後發放。'],
+      }),
+    ),
+    '維護時間：11/24 07:00～12:00（GMT+8）\n維護時間：平台維護：11/24 06:00～07:00\n\n維護內容：\n\n- 修正任務異常。\n\n- 補償：經驗加倍券 2 張。 維護後發放。',
+  );
   assert.equal(parseMaintenanceSummary('{"periods":[],"summary":[]}'), '維護時間：公告未註明\n\n維護內容：公告未註明');
-  assert.equal(parseMaintenanceSummary(JSON.stringify({ periods: [], summary: ['新增皇家騎士團職業。'] })), '維護時間：公告未註明\n\n維護內容：\n\n- 新增皇家騎士團職業。');
-  assert.equal(parseMaintenanceSummary(JSON.stringify({ periods: ['11/24 07:00～12:00'], summary: [' ', ''] })), '維護時間：11/24 07:00～12:00\n\n維護內容：公告未註明');
+  assert.equal(
+    parseMaintenanceSummary(JSON.stringify({ periods: [], summary: ['新增皇家騎士團職業。'] })),
+    '維護時間：公告未註明\n\n維護內容：\n\n- 新增皇家騎士團職業。',
+  );
+  assert.equal(
+    parseMaintenanceSummary(JSON.stringify({ periods: ['11/24 07:00～12:00'], summary: [' ', ''] })),
+    '維護時間：11/24 07:00～12:00\n\n維護內容：公告未註明',
+  );
 });
 
 test('維護摘要不是 JSON、缺少時間或摘要欄位、欄位型別錯誤時拋錯', () => {
   assert.throws(() => parseMaintenanceSummary('維護公告全文'), /不是有效的 JSON/);
-  for (const data of [null, {}, { periods: [], summary: '內容' }, { periods: [123], summary: [] }, { periods: [] }, { summary: [] }, { periods: [], summary: [123] }]) {
+  for (const data of [
+    null,
+    {},
+    { periods: [], summary: '內容' },
+    { periods: [123], summary: [] },
+    { periods: [] },
+    { summary: [] },
+    { periods: [], summary: [123] },
+  ]) {
     assert.throws(() => parseMaintenanceSummary(JSON.stringify(data)), /格式不符/);
   }
 });
 
 test('購物商場公告：要求以 JSON 整理商品、WC 價格、內容物、圖片與連結', () => {
-  const announcement = { title: '購物商場更新公告', category: '購物商場', publishedAt: '2026.11.17 08:12', content: '商品內容' };
+  const announcement = {
+    title: '購物商場更新公告',
+    category: '購物商場',
+    publishedAt: '2026.11.17 08:12',
+    content: '商品內容',
+  };
   const prompt = buildSummaryPrompt(announcement, 'bm');
   assert.match(prompt, /需要多少 WC/);
-  for (const field of ['products', 'name', 'price', 'contents', 'image', 'links', 'purchaseConditions', 'purchaseLimit', 'salePeriod', 'otherChanges']) {
+  for (const field of [
+    'products',
+    'name',
+    'price',
+    'contents',
+    'image',
+    'links',
+    'purchaseConditions',
+    'purchaseLimit',
+    'salePeriod',
+    'otherChanges',
+  ]) {
     assert.match(prompt, new RegExp(`${field}：`));
   }
   assert.match(prompt, /原價 1,000 WC/);
@@ -132,8 +172,14 @@ test('解析 Codex 回覆的購物商場 JSON，並移除不在公告原文中�
         links: [{ text: '前往通行證說明頁面', url: 'https://artale.live/tw/guide/pass' }],
       },
       {
-        name: '角色養成禮包', price: '價格未註明', contents: [], image: null, links: [],
-        purchaseConditions: '', purchaseLimit: '', salePeriod: '',
+        name: '角色養成禮包',
+        price: '價格未註明',
+        contents: [],
+        image: null,
+        links: [],
+        purchaseConditions: '',
+        purchaseLimit: '',
+        salePeriod: '',
       },
     ],
     otherChanges: ['常駐禮包價格調整'],
@@ -143,7 +189,10 @@ test('解析 Codex 回覆的購物商場 JSON，並移除不在公告原文中�
 test('Codex 回覆的購物商場資料格式不符時拋錯', () => {
   assert.throws(() => parseShopSummary('這不是 JSON', SHOP_CONTENT), /不是有效的 JSON/);
   assert.throws(() => parseShopSummary('{"items":[]}', SHOP_CONTENT), /格式不符/);
-  assert.throws(() => parseShopSummary('{"products":[{"name":" "}],"otherChanges":[]}', SHOP_CONTENT), /沒有任何商品或異動/);
+  assert.throws(
+    () => parseShopSummary('{"products":[{"name":" "}],"otherChanges":[]}', SHOP_CONTENT),
+    /沒有任何商品或異動/,
+  );
 });
 
 test('排除下架商品後沒有通知內容時，不產生任何 Discord 訊息', () => {
@@ -154,13 +203,16 @@ test('排除下架商品後沒有通知內容時，不產生任何 Discord 訊�
 });
 
 test('購買資訊為空白、非文字或舊版未註明文字時留空', () => {
-  const { products } = parseShopSummary(JSON.stringify({
-    products: [
-      { name: '禮包', purchaseConditions: '  ', purchaseLimit: 3, salePeriod: null },
-      { name: '舊版禮包', purchaseConditions: ' 公告未註明 ', purchaseLimit: '公告未註明', salePeriod: '公告未註明' },
-    ],
-    otherChanges: [],
-  }), SHOP_CONTENT);
+  const { products } = parseShopSummary(
+    JSON.stringify({
+      products: [
+        { name: '禮包', purchaseConditions: '  ', purchaseLimit: 3, salePeriod: null },
+        { name: '舊版禮包', purchaseConditions: ' 公告未註明 ', purchaseLimit: '公告未註明', salePeriod: '公告未註明' },
+      ],
+      otherChanges: [],
+    }),
+    SHOP_CONTENT,
+  );
   for (const product of products) {
     assert.equal(product.purchaseConditions, '');
     assert.equal(product.purchaseLimit, '');
@@ -202,6 +254,9 @@ test('預覽模式省略標示下架或刪除的商品，保留僅註明未來�
     '舊禮包 C',
   ].join('\n');
   const { products } = previewShopSummary(content);
-  assert.deepEqual(products.map(({ name }) => name), ['期間限定禮包']);
+  assert.deepEqual(
+    products.map(({ name }) => name),
+    ['期間限定禮包'],
+  );
   assert.deepEqual(previewShopSummary('## 1. 商品刪除\n舊禮包'), { products: [], otherChanges: [] });
 });

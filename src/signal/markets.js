@@ -136,10 +136,10 @@ export function tickSize(market, symbol, price) {
   return null;
 }
 
-export const marketOf = (key) => MARKETS.find((market) => market.key === key);
+export const marketOf = key => MARKETS.find(market => market.key === key);
 
 /** 有設定代號或 AUTO、需要分析的市場。 */
-export const isMarketEnabled = (market) => market.auto || market.symbols.length > 0;
+export const isMarketEnabled = market => market.auto || market.symbols.length > 0;
 
 /**
  * 解析市場的標的清單：逗號分隔的代號、AUTO，或兩者混用（例如 BTC,ETH,AUTO）。
@@ -153,8 +153,17 @@ export const isMarketEnabled = (market) => market.auto || market.symbols.length 
  * @returns {{auto: boolean, symbols: string[], dropped: string[]}}
  */
 export function parseMarketSymbols(key, text, where) {
-  const parts = String(text).split(',').map((part) => part.trim()).filter(Boolean);
-  const entries = [...new Set(parts.map((part) => (part.toUpperCase() === 'AUTO' ? 'AUTO' : parseSymbols(key, part, where)[0])))];
+  const parts = String(text)
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean);
+  const entries = [
+    ...new Set(parts.map(part => (part.toUpperCase() === 'AUTO' ? 'AUTO' : parseSymbols(key, part, where)[0]))),
+  ];
   const kept = entries.slice(0, MAX_SYMBOLS);
-  return { auto: kept.includes('AUTO'), symbols: kept.filter((entry) => entry !== 'AUTO'), dropped: entries.slice(MAX_SYMBOLS) };
+  return {
+    auto: kept.includes('AUTO'),
+    symbols: kept.filter(entry => entry !== 'AUTO'),
+    dropped: entries.slice(MAX_SYMBOLS),
+  };
 }

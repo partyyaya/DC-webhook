@@ -16,7 +16,7 @@ import { formatDateInZone, formatInZone } from '../shared/schedule.js';
 
 /** 紀錄輸出用的篇數與股票設定，例如「台股最多 3 則（2330 → 2317）、美股不搜尋」。 */
 function describeNews(news) {
-  return MARKETS.map((market) => {
+  return MARKETS.map(market => {
     const count = news[market.countKey];
     if (count === 0) return `${market.name}不搜尋`;
     const stocks = news[market.stocksKey];
@@ -29,15 +29,18 @@ export const { assertTargets, loadState, isAllCompleted, runDaily } = createDail
   config,
   // 以 AI 搜尋並整理新聞（所有 Webhook 共用同一份新聞）
   async collect({ from, to, timeZone }) {
-    log(`以 ${aiLabel(config.ai.provider)} 搜尋新聞：${formatInZone(from, timeZone)} ～ ${formatInZone(to, timeZone)}（時區 ${timeZone}），約需數分鐘…`);
+    log(
+      `以 ${aiLabel(config.ai.provider)} 搜尋新聞：${formatInZone(from, timeZone)} ～ ${formatInZone(to, timeZone)}（時區 ${timeZone}），約需數分鐘…`,
+    );
     log(`篇數：${describeNews(config.news)}`);
     const prompt = buildNewsPrompt({ from, to, timeZone, ...config.news });
     const reply = await summarizeWithAi(prompt, { ...config.ai, schema: buildNewsSchema(config.news) });
     const news = parseNews(reply, config.news);
     const markets = enabledMarkets(config.news);
-    log(`取得${markets.map((market) => `${market.name}新聞 ${news[market.key].length} 則`).join('、')}：`);
+    log(`取得${markets.map(market => `${market.name}新聞 ${news[market.key].length} 則`).join('、')}：`);
     for (const market of markets) {
-      for (const item of news[market.key]) log(`  [${market.name}${item.stocks.length > 0 ? ` ${item.stocks.join('・')}` : ''}] ${item.title}`);
+      for (const item of news[market.key])
+        log(`  [${market.name}${item.stocks.length > 0 ? ` ${item.stocks.join('・')}` : ''}] ${item.title}`);
     }
     return { news, messages: buildDiscordMessages(news, { dateLabel: formatDateInZone(to, timeZone) }) };
   },

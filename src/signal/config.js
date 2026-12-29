@@ -15,26 +15,40 @@ loadProjectEnv();
 
 const { file: configFile, label, values } = await loadTopicConfig('signal');
 const settings = section(values, ['webhooks', 'schedule', 'markets', 'aiTimeoutMs', 'files'], label);
-const at = (key) => `${label} 的 ${key}`;
+const at = key => `${label} 的 ${key}`;
 const schedule = section(settings.schedule, ['days', 'start', 'end', 'intervalMinutes', 'timeZone'], at('schedule'));
-const marketSettings = section(settings.markets, MARKETS.map((market) => market.key), at('markets'));
+const marketSettings = section(
+  settings.markets,
+  MARKETS.map(market => market.key),
+  at('markets'),
+);
 const files = section(settings.files, ['state', 'discordMessages'], at('files'));
 
 // 每個市場的標的、是否可以做空與是否附上圖片解說；K 線固定使用日線
-const markets = Object.fromEntries(MARKETS.map((market) => {
-  const where = at(`markets.${market.key}`);
-  const value = section(marketSettings[market.key], ['symbols', 'allowShort', 'includeChart'], where);
-  const symbolsKey = `${where}.symbols`;
-  // 超過 MAX_SYMBOLS 個時只取前面的，略過的在終端機提醒
-  const { dropped, ...parsed } = parseMarketSymbols(market.key, listText(value.symbols, market.defaultSymbols, symbolsKey), symbolsKey);
-  if (dropped.length > 0) logError(`${symbolsKey} 超過 ${MAX_SYMBOLS} 個，只分析前 ${MAX_SYMBOLS} 個，略過：${dropped.join('、')}`);
-  return [market.key, {
-    ...parsed,
-    interval: SIGNAL_INTERVAL,
-    allowShort: boolean(value.allowShort, true, `${where}.allowShort`),
-    includeChart: boolean(value.includeChart, false, `${where}.includeChart`),
-  }];
-}));
+const markets = Object.fromEntries(
+  MARKETS.map(market => {
+    const where = at(`markets.${market.key}`);
+    const value = section(marketSettings[market.key], ['symbols', 'allowShort', 'includeChart'], where);
+    const symbolsKey = `${where}.symbols`;
+    // 超過 MAX_SYMBOLS 個時只取前面的，略過的在終端機提醒
+    const { dropped, ...parsed } = parseMarketSymbols(
+      market.key,
+      listText(value.symbols, market.defaultSymbols, symbolsKey),
+      symbolsKey,
+    );
+    if (dropped.length > 0)
+      logError(`${symbolsKey} 超過 ${MAX_SYMBOLS} 個，只分析前 ${MAX_SYMBOLS} 個，略過：${dropped.join('、')}`);
+    return [
+      market.key,
+      {
+        ...parsed,
+        interval: SIGNAL_INTERVAL,
+        allowShort: boolean(value.allowShort, true, `${where}.allowShort`),
+        includeChart: boolean(value.includeChart, false, `${where}.includeChart`),
+      },
+    ];
+  }),
+);
 if (!Object.values(markets).some(isMarketEnabled)) {
   throw new Error(`${at('markets')} 至少要有一個市場的 symbols 填寫代號或 AUTO`);
 }
@@ -44,7 +58,7 @@ export const config = {
   configFile,
   // 要發送的 Webhook 清單（至少一個，在 run.js / scheduler.js 檢查）；以 Webhook ID 區分，name 只用於紀錄輸出。
   // 名稱與頭像的記錄依 Webhook ID 分開存放，不與其他主題共用
-  targets: parseWebhookTargets(settings.webhooks, at('webhooks')).map((target) => ({
+  targets: parseWebhookTargets(settings.webhooks, at('webhooks')).map(target => ({
     ...target,
     // 每個 Webhook 自己的名稱與頭像變更提醒設定（webhooks[].webhookProfile），加上記錄檔位置
     webhookProfile: {
@@ -55,7 +69,11 @@ export const config = {
   // 每日紀錄：每個 Webhook 最後完成發送的日期，以及目前在 Discord 上、下次要先刪除的訊息 ID
   stateFile: filePath(files.state, 'data/signal/state.json', at('files.state')),
   // 每則 Discord 訊息的新增、修改、刪除紀錄
-  discordMessagesFile: filePath(files.discordMessages, 'data/signal/discord-messages.jsonl', at('files.discordMessages')),
+  discordMessagesFile: filePath(
+    files.discordMessages,
+    'data/signal/discord-messages.jsonl',
+    at('files.discordMessages'),
+  ),
   markets,
   // 呼叫 Discord 與行情網站時，每個 HTTP 請求的逾時時間
   httpTimeoutMs: 30_000,
@@ -67,11 +85,21 @@ export const config = {
     webSearch: false,
   },
   // npm run signal:schedule 常駐模式的排程：預設每天 09:10～22:40，每 60 分鐘分析一次（09:10、10:10、…、22:10，台灣時間）
-  schedule: createSchedule({
-    days: listText(schedule.days, '1-7', at('schedule.days')),
-    start: text(schedule.start, '09:10', at('schedule.start')),
-    end: text(schedule.end, '22:40', at('schedule.end')),
-    intervalMinutes: integer(schedule.intervalMinutes, 60, at('schedule.intervalMinutes')),
-    timeZone: text(schedule.timeZone, 'Asia/Taipei', at('schedule.timeZone')),
-  }, { names: { days: at('schedule.days'), start: at('schedule.start'), end: at('schedule.end'), timeZone: at('schedule.timeZone') } }),
+  schedule: createSchedule(
+    {
+      days: listText(schedule.days, '1-7', at('schedule.days')),
+      start: text(schedule.start, '09:10', at('schedule.start')),
+      end: text(schedule.end, '22:40', at('schedule.end')),
+      intervalMinutes: integer(schedule.intervalMinutes, 60, at('schedule.intervalMinutes')),
+      timeZone: text(schedule.timeZone, 'Asia/Taipei', at('schedule.timeZone')),
+    },
+    {
+      names: {
+        days: at('schedule.days'),
+        start: at('schedule.start'),
+        end: at('schedule.end'),
+        timeZone: at('schedule.timeZone'),
+      },
+    },
+  ),
 };

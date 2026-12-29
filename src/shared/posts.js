@@ -7,7 +7,11 @@ import { deleteDiscordMessage, editDiscordMessage, parseWebhookUrl, sendToDiscor
 
 const MAX_HISTORY = 100;
 
-export async function managePost(action, webhookUrl, { payload, messageId, historyFile, metadata = {}, requestOptions = {} }) {
+export async function managePost(
+  action,
+  webhookUrl,
+  { payload, messageId, historyFile, metadata = {}, requestOptions = {} },
+) {
   const url = parseWebhookUrl(webhookUrl);
   const webhookId = url.pathname.match(/\/webhooks\/(\d+)\//)[1];
   if (!['create', 'edit', 'delete'].includes(action)) throw new Error('不支援的 Webhook 操作');
@@ -19,20 +23,35 @@ export async function managePost(action, webhookUrl, { payload, messageId, histo
   if (action === 'edit') message = await editDiscordMessage(webhookUrl, messageId, payload, requestOptions);
   if (action === 'delete') await deleteDiscordMessage(webhookUrl, messageId, requestOptions);
   const id = action === 'create' ? message?.id : messageId;
-  if (typeof id !== 'string' || !/^\d+$/.test(id)) throw new Error('Discord 已回應成功，但未回傳有效的訊息 ID，請到 Discord 確認');
+  if (typeof id !== 'string' || !/^\d+$/.test(id))
+    throw new Error('Discord 已回應成功，但未回傳有效的訊息 ID，請到 Discord 確認');
   const event = {
-    action, webhookId, messageId: id, at: new Date().toISOString(),
+    action,
+    webhookId,
+    messageId: id,
+    at: new Date().toISOString(),
     ...(message?.channel_id ? { channelId: message.channel_id } : {}),
     ...(url.searchParams.has('thread_id') ? { threadId: url.searchParams.get('thread_id') } : {}),
-    ...(action !== 'delete' ? { title: metadata.title ?? message?.embeds?.[0]?.title ?? payload?.embeds?.[0]?.title
-      ?? message?.content?.slice(0, 100) ?? payload?.content?.slice(0, 100) ?? '' } : {}),
+    ...(action !== 'delete'
+      ? {
+          title:
+            metadata.title ??
+            message?.embeds?.[0]?.title ??
+            payload?.embeds?.[0]?.title ??
+            message?.content?.slice(0, 100) ??
+            payload?.content?.slice(0, 100) ??
+            '',
+        }
+      : {}),
     ...(metadata.announcementId ? { announcementId: metadata.announcementId } : {}),
     ...(metadata.category ? { category: metadata.category } : {}),
   };
   try {
     await savePostEvent(historyFile, event);
   } catch {
-    throw new Error(`Discord ${action} 已成功（訊息 ID：${id}），但發文紀錄寫入失敗；請保留 ID，勿直接重試新增以免重複發文`);
+    throw new Error(
+      `Discord ${action} 已成功（訊息 ID：${id}），但發文紀錄寫入失敗；請保留 ID，勿直接重試新增以免重複發文`,
+    );
   }
   return event;
 }
@@ -43,7 +62,7 @@ async function savePostEvent(historyFile, event) {
   const lock = await acquireHistoryLock(lockFile);
   const tempFile = `${historyFile}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    const events = [...await readPostEvents(historyFile), event].slice(-MAX_HISTORY);
+    const events = [...(await readPostEvents(historyFile)), event].slice(-MAX_HISTORY);
     await writeFile(tempFile, `${events.map(item => JSON.stringify(item)).join('\n')}\n`, { mode: 0o600 });
     await rename(tempFile, historyFile);
   } finally {
@@ -56,9 +75,11 @@ async function savePostEvent(historyFile, event) {
 async function acquireHistoryLock(file) {
   const deadline = Date.now() + 5000;
   for (;;) {
-    try { return await open(file, 'wx', 0o600); } catch (err) {
+    try {
+      return await open(file, 'wx', 0o600);
+    } catch (err) {
       if (err.code !== 'EEXIST') throw err;
-      if (Date.now() >= deadline) throw new Error('Discord 發文紀錄正由其他程序寫入，無法取得寫入鎖');
+      if (Date.now() >= deadline) throw new Error('Discord 發文紀錄正由其他程序寫入，無法取得寫入鎖', { cause: err });
       await sleep(25);
     }
   }
@@ -66,17 +87,27 @@ async function acquireHistoryLock(file) {
 
 async function readPostEvents(historyFile) {
   let text;
-  try { text = await readFile(historyFile, 'utf8'); } catch (err) {
+  try {
+    text = await readFile(historyFile, 'utf8');
+  } catch (err) {
     if (err.code === 'ENOENT') return [];
-    throw new Error('無法讀取 Discord 發文紀錄檔');
+    throw new Error('無法讀取 Discord 發文紀錄檔', { cause: err });
   }
   const events = [];
   for (const [index, line] of text.split('\n').entries()) {
     if (!line.trim()) continue;
     let event;
-    try { event = JSON.parse(line); } catch { throw new Error(`Discord 發文紀錄第 ${index + 1} 行格式錯誤`); }
-    if (!['create', 'edit', 'delete'].includes(event?.action) || typeof event.messageId !== 'string'
-      || typeof event.webhookId !== 'string') throw new Error(`Discord 發文紀錄第 ${index + 1} 行格式錯誤`);
+    try {
+      event = JSON.parse(line);
+    } catch {
+      throw new Error(`Discord 發文紀錄第 ${index + 1} 行格式錯誤`);
+    }
+    if (
+      !['create', 'edit', 'delete'].includes(event?.action) ||
+      typeof event.messageId !== 'string' ||
+      typeof event.webhookId !== 'string'
+    )
+      throw new Error(`Discord 發文紀錄第 ${index + 1} 行格式錯誤`);
     events.push(event);
   }
   return events;
@@ -91,7 +122,9 @@ export async function listPosts(historyFile, webhookId) {
     const previous = posts.get(key) ?? {};
     posts.delete(key);
     posts.set(key, {
-      ...previous, ...event, status: event.action === 'delete' ? 'deleted' : 'active',
+      ...previous,
+      ...event,
+      status: event.action === 'delete' ? 'deleted' : 'active',
       ...(event.action === 'create' ? { createdAt: event.at } : {}),
     });
   }

@@ -19,7 +19,9 @@ const EMPTY = { completedDate: null, messageIds: [] };
 function cleanEntry(entry) {
   return {
     completedDate: typeof entry?.completedDate === 'string' ? entry.completedDate : null,
-    messageIds: Array.isArray(entry?.messageIds) ? entry.messageIds.filter((id) => typeof id === 'string' && /^\d+$/.test(id)) : [],
+    messageIds: Array.isArray(entry?.messageIds)
+      ? entry.messageIds.filter(id => typeof id === 'string' && /^\d+$/.test(id))
+      : [],
   };
 }
 
@@ -37,7 +39,7 @@ export async function loadDigestState(file) {
     state = JSON.parse(await readFile(file, 'utf8'));
   } catch (err) {
     if (err.code === 'ENOENT') return { targets: {} };
-    throw new Error(`讀取狀態檔 ${file} 失敗：${err.message}`);
+    throw new Error(`讀取狀態檔 ${file} 失敗：${err.message}`, { cause: err });
   }
   const targets = {};
   for (const [webhookId, entry] of Object.entries(state?.targets ?? {})) {

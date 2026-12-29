@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDiscordMessages, buildDiscordPayload, buildShopMessages, toIsoTimestamp } from '../../src/artale/format.js';
+import {
+  buildDiscordMessages,
+  buildDiscordPayload,
+  buildShopMessages,
+  toIsoTimestamp,
+} from '../../src/artale/format.js';
 
 const announcement = {
   id: 'abc',
@@ -37,8 +42,10 @@ test('公告更新使用不同標籤', () => {
 });
 
 test('版本更新項目之間恰好空一行，公告更新時由程式在最前面註明（公告已更新）並保留項目內連結', () => {
-  const summary = '- **第一項**：內容\r\n[說明](https://artale.live/tw/guide/example)\r\n- **第二項**：內容\r\n\r\n\r\n- **第三項**：內容';
-  const items = '- **第一項**：內容\n[說明](https://artale.live/tw/guide/example)\n\n- **第二項**：內容\n\n- **第三項**：內容';
+  const summary =
+    '- **第一項**：內容\r\n[說明](https://artale.live/tw/guide/example)\r\n- **第二項**：內容\r\n\r\n\r\n- **第三項**：內容';
+  const items =
+    '- **第一項**：內容\n[說明](https://artale.live/tw/guide/example)\n\n- **第二項**：內容\n\n- **第三項**：內容';
   const [updated] = buildDiscordMessages(announcement, summary, 'updated', 'update');
   assert.equal(updated.embeds[0].description, `（公告已更新）\n\n${items}`);
   // 同一份摘要給新公告時不加註明，只差在標籤與這一行
@@ -62,10 +69,19 @@ test('過長的摘要會被截斷在 Discord 限制內', () => {
 });
 
 const shopAnnouncement = {
-  ...announcement, id: 'shop', url: 'https://artale.live/tw/news/shop',
-  title: '11/17（二）Artale World 購物商場更新公告', category: '購物商場',
+  ...announcement,
+  id: 'shop',
+  url: 'https://artale.live/tw/news/shop',
+  title: '11/17（二）Artale World 購物商場更新公告',
+  category: '購物商場',
 };
-const product = (name, image = null, links = []) => ({ name, price: '4,000 WC', contents: ['突襲額外入場券', '凍結加持器'], image, links });
+const product = (name, image = null, links = []) => ({
+  name,
+  price: '4,000 WC',
+  contents: ['突襲額外入場券', '凍結加持器'],
+  image,
+  links,
+});
 
 test('文字摘要使用單張卡片，購物商場資料使用多張卡片', () => {
   assert.equal(buildDiscordMessages(announcement, '摘要', 'new').length, 1);
@@ -75,7 +91,11 @@ test('文字摘要使用單張卡片，購物商場資料使用多張卡片', ()
 
 test('更新與購物商場各自產生一則訊息，公告網址只放在標題', () => {
   const updateMessages = buildDiscordMessages(announcement, '版本更新內容', 'new');
-  const shopMessages = buildDiscordMessages(shopAnnouncement, { products: [product('通行證')], otherChanges: [] }, 'new');
+  const shopMessages = buildDiscordMessages(
+    shopAnnouncement,
+    { products: [product('通行證')], otherChanges: [] },
+    'new',
+  );
   const messages = [...updateMessages, ...shopMessages];
   assert.equal(messages.length, 2);
   assert.equal(messages[0].embeds[0].url, announcement.url);
@@ -88,9 +108,10 @@ test('更新與購物商場各自產生一則訊息，公告網址只放在標�
 test('購物商場：每個商品先圖片卡片、再文字卡片，最後是其他異動', () => {
   const shop = {
     products: [
-      { ...product('每週突襲重置獎勵通行證', 'https://cdn.example/pass.webp', [
-        { text: '[前往說明頁面]', url: 'https://artale.live/tw/guide/pass' },
-      ]),
+      {
+        ...product('每週突襲重置獎勵通行證', 'https://cdn.example/pass.webp', [
+          { text: '[前往說明頁面]', url: 'https://artale.live/tw/guide/pass' },
+        ]),
         purchaseConditions: '角色等級 70 以上',
         purchaseLimit: '每帳號每週限購 1 次',
         salePeriod: '11/17 維護後～11/24 維護前',
@@ -136,30 +157,44 @@ test('購物商場公告內容被修改時，公告卡片註明（公告已更�
 test('購物商場：購買資訊只顯示有內容的項目並放在連結後方', () => {
   const item = {
     ...product('禮包', null, [{ text: '說明', url: 'https://artale.live/tw/guide/pass' }]),
-    purchaseConditions: ' ', purchaseLimit: '公告未註明', salePeriod: ' 11/17～11/24 ',
+    purchaseConditions: ' ',
+    purchaseLimit: '公告未註明',
+    salePeriod: ' 11/17～11/24 ',
   };
   const [{ embeds }] = buildShopMessages(shopAnnouncement, { products: [item], otherChanges: [] }, 'new');
-  assert.equal(embeds[1].description,
-    '- **內容物：**突襲額外入場券、凍結加持器\n[說明](https://artale.live/tw/guide/pass)\n- **販售時間：**11/17～11/24');
+  assert.equal(
+    embeds[1].description,
+    '- **內容物：**突襲額外入場券、凍結加持器\n[說明](https://artale.live/tw/guide/pass)\n- **販售時間：**11/17～11/24',
+  );
 });
 
 test('購物商場：未列出內容物時省略該行，保留圖片、連結與購買資訊且沒有開頭空行', () => {
   for (const contents of [[], ['公告未列出'], [' ', ' 公告未列出 ']]) {
-    const item = { ...product('單一道具', 'https://cdn.example/item.webp', [
-      { text: '說明', url: 'https://artale.live/tw/guide/item' },
-    ]), contents, salePeriod: '11/24～12/1' };
+    const item = {
+      ...product('單一道具', 'https://cdn.example/item.webp', [
+        { text: '說明', url: 'https://artale.live/tw/guide/item' },
+      ]),
+      contents,
+      salePeriod: '11/24～12/1',
+    };
     const [{ embeds }] = buildShopMessages(shopAnnouncement, { products: [item], otherChanges: [] }, 'new');
     assert.equal(embeds[1].image.url, item.image);
     assert.equal(embeds[2].description, '[說明](https://artale.live/tw/guide/item)\n- **販售時間：**11/24～12/1');
-    const [{ embeds: withoutLinks }] = buildShopMessages(shopAnnouncement,
-      { products: [{ ...item, image: null, links: [] }], otherChanges: [] }, 'new');
+    const [{ embeds: withoutLinks }] = buildShopMessages(
+      shopAnnouncement,
+      { products: [{ ...item, image: null, links: [] }], otherChanges: [] },
+      'new',
+    );
     assert.equal(withoutLinks[1].description, '- **販售時間：**11/24～12/1');
   }
 });
 
 test('購物商場：單一道具沒有其他說明時仍保留商品卡片', () => {
-  const [{ embeds }] = buildShopMessages(shopAnnouncement,
-    { products: [{ ...product('單一道具'), contents: [] }], otherChanges: [] }, 'new');
+  const [{ embeds }] = buildShopMessages(
+    shopAnnouncement,
+    { products: [{ ...product('單一道具'), contents: [] }], otherChanges: [] },
+    'new',
+  );
   assert.equal(embeds[1].title, '單一道具｜4,000 WC');
   assert.equal(embeds[1].description, undefined);
   assert.ok(embeds[1].footer);
@@ -171,7 +206,7 @@ test('購物商場：超過 10 張卡片時拆成多則訊息，且同一商品�
 
   // 公告卡片 1 張 + 每個商品 2 張：第一則可放 4 個商品（9 張），第二則放剩下 4 個商品（8 張）
   assert.deepEqual(
-    messages.map((m) => m.embeds.length),
+    messages.map(m => m.embeds.length),
     [9, 8],
   );
   for (const { embeds } of messages) {
@@ -180,7 +215,8 @@ test('購物商場：超過 10 張卡片時拆成多則訊息，且同一商品�
       if (embed.image && !embed.title) assert.match(embeds[i + 1].title, /^禮包\d｜/);
     });
   }
-  const sourceCount = messages.flatMap(({ embeds }) => embeds)
+  const sourceCount = messages
+    .flatMap(({ embeds }) => embeds)
     .filter(({ description }) => description?.includes('官網公告內文：')).length;
   assert.equal(sourceCount, 0);
   const allEmbeds = messages.flatMap(m => m.embeds);
@@ -193,20 +229,27 @@ test('購物商場：超過 10 張卡片時拆成多則訊息，且同一商品�
 test('購物商場：文字總量超過 6000 字時也會拆成多則訊息', () => {
   // 每個商品的內文約 3000 字，3 個商品合計超過 6000 字
   const longContents = Array.from({ length: 600 }, (_, i) => `道具${i}`);
-  const products = [1, 2, 3].map((i) => ({ ...product(`禮包${i}`), contents: longContents }));
+  const products = [1, 2, 3].map(i => ({ ...product(`禮包${i}`), contents: longContents }));
   const messages = buildShopMessages(shopAnnouncement, { products, otherChanges: [] }, 'new');
   assert.equal(messages.length, 3);
   for (const { embeds } of messages) {
-    const chars = embeds.reduce((n, e) => n + (e.title?.length ?? 0) + (e.description?.length ?? 0)
-      + (e.footer?.text?.length ?? 0)
-      + (e.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0), 0);
+    const chars = embeds.reduce(
+      (n, e) =>
+        n +
+        (e.title?.length ?? 0) +
+        (e.description?.length ?? 0) +
+        (e.footer?.text?.length ?? 0) +
+        (e.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0),
+      0,
+    );
     assert.ok(chars <= 6000);
   }
 });
 
 test('購物商場：內容物過長時仍在卡片最後保留購買資訊', () => {
   const item = {
-    ...product('禮包'), contents: ['道具'.repeat(3000)],
+    ...product('禮包'),
+    contents: ['道具'.repeat(3000)],
     purchaseConditions: '角色等級 70 以上',
     purchaseLimit: '每帳號每週限購 1 次',
     salePeriod: '11/17 維護後～11/24 維護前',
@@ -214,13 +257,21 @@ test('購物商場：內容物過長時仍在卡片最後保留購買資訊', ()
   const [{ embeds }] = buildShopMessages(shopAnnouncement, { products: [item], otherChanges: [] }, 'new');
   const description = embeds[1].description;
   assert.ok(description.length <= 4096);
-  assert.ok(description.endsWith('- **購買條件：**角色等級 70 以上\n- **可購買次數：**每帳號每週限購 1 次\n- **販售時間：**11/17 維護後～11/24 維護前'));
+  assert.ok(
+    description.endsWith(
+      '- **購買條件：**角色等級 70 以上\n- **可購買次數：**每帳號每週限購 1 次\n- **販售時間：**11/17 維護後～11/24 維護前',
+    ),
+  );
   assert.equal(embeds[1].fields, undefined);
   assert.equal(embeds[1].timestamp, undefined);
 });
 
 test('購物商場只有其他異動時，截斷內文並保留標題連結', () => {
-  const [{ embeds }] = buildShopMessages(shopAnnouncement, { products: [], otherChanges: ['調整'.repeat(3000)] }, 'updated');
+  const [{ embeds }] = buildShopMessages(
+    shopAnnouncement,
+    { products: [], otherChanges: ['調整'.repeat(3000)] },
+    'updated',
+  );
   assert.equal(embeds.length, 2);
   assert.equal(embeds[1].description.length, 4096);
   assert.ok(embeds[1].description.endsWith('…'));

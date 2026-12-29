@@ -25,8 +25,9 @@ export function parseWebhookTargets(list, where) {
   const targets = list.map((item, index) => {
     const at = `${where} 第 ${index + 1} 個${typeof item?.name === 'string' && item.name ? `（${item.name}）` : ''}`;
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error(`${at} 必須是物件`);
-    const unknown = Object.keys(item).filter((key) => !FIELDS.includes(key));
-    if (unknown.length > 0) throw new Error(`${at} 有不支援的欄位：${unknown.join('、')}；可用欄位為 ${FIELDS.join('、')}`);
+    const unknown = Object.keys(item).filter(key => !FIELDS.includes(key));
+    if (unknown.length > 0)
+      throw new Error(`${at} 有不支援的欄位：${unknown.join('、')}；可用欄位為 ${FIELDS.join('、')}`);
     for (const key of ['name', 'url']) {
       if (item[key] !== undefined && typeof item[key] !== 'string') throw new Error(`${at} 的 ${key} 必須是文字`);
     }
@@ -36,13 +37,15 @@ export function parseWebhookTargets(list, where) {
     try {
       url = parseWebhookUrl(item.url ?? '');
     } catch (err) {
-      throw new Error(`${at} 的網址無效：${err.message}`);
+      throw new Error(`${at} 的網址無效：${err.message}`, { cause: err });
     }
     return {
       name: item.name?.trim() ?? '',
       url: item.url,
       webhookId: url.pathname.match(/\/webhooks\/(\d+)\//)[1],
-      webhookProfile: Object.fromEntries(PROFILE_FIELDS.map((key) => [key, text(profile[key], '', `${at} 的 webhookProfile.${key}`)])),
+      webhookProfile: Object.fromEntries(
+        PROFILE_FIELDS.map(key => [key, text(profile[key], '', `${at} 的 webhookProfile.${key}`)]),
+      ),
     };
   });
 

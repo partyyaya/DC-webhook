@@ -32,7 +32,13 @@ const formatters = new Map();
  *   days 為 0～6 的星期集合（0=週日）；start、end 為「當天第幾分鐘」（08:20 → 500）
  */
 export function createSchedule({ days, start, end, intervalMinutes, timeZone }, { names = {} } = {}) {
-  const name = { days: 'SCHEDULE_DAYS', start: 'SCHEDULE_START', end: 'SCHEDULE_END', timeZone: 'SCHEDULE_TIMEZONE', ...names };
+  const name = {
+    days: 'SCHEDULE_DAYS',
+    start: 'SCHEDULE_START',
+    end: 'SCHEDULE_END',
+    timeZone: 'SCHEDULE_TIMEZONE',
+    ...names,
+  };
   const schedule = {
     days: parseDays(days, name.days),
     start: parseTime(start, name.start),
@@ -59,7 +65,10 @@ export function parseDays(text, name = 'SCHEDULE_DAYS') {
   const days = new Set();
 
   // 以逗號分隔，每一段可以是單一數字（2）或範圍（1-5）
-  for (const part of String(text).split(',').map((s) => s.trim()).filter(Boolean)) {
+  for (const part of String(text)
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)) {
     const match = part.match(/^(\d)(?:-(\d))?$/);
     if (!match) throw formatError;
     const from = Number(match[1]);
@@ -81,7 +90,9 @@ export function parseDays(text, name = 'SCHEDULE_DAYS') {
  * @returns {number} 當天第幾分鐘，例如 08:20 → 500
  */
 export function parseTime(text, name) {
-  const match = String(text).trim().match(/^(\d{1,2}):(\d{2})$/);
+  const match = String(text)
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})$/);
   const hour = Number(match?.[1]);
   const minute = Number(match?.[2]);
   if (!match || hour > 23 || minute > 59) {
@@ -125,7 +136,13 @@ export function nextRunTime(now, { days, start, end, intervalMinutes, timeZone }
 
     // 這一天的每一個檢查時間點，換算成實際時間後與 now 比較
     for (let minutes = start; minutes <= end; minutes += intervalMinutes) {
-      const runAt = zonedTimeToDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), minutes, timeZone);
+      const runAt = zonedTimeToDate(
+        date.getUTCFullYear(),
+        date.getUTCMonth() + 1,
+        date.getUTCDate(),
+        minutes,
+        timeZone,
+      );
       if (runAt > now) return runAt;
     }
   }
@@ -157,12 +174,13 @@ export function isWithinSchedule(date, { days, start, end, timeZone }) {
  */
 export function describeSchedule({ days, start, end, intervalMinutes, timeZone }) {
   // 依週一到週日的順序列出星期；七天都有時寫成「每天」
-  const dayText = days.size === 7
-    ? '天'
-    : [1, 2, 3, 4, 5, 6, 0]
-      .filter((day) => days.has(day))
-      .map((day) => `週${WEEKDAY_NAMES[day]}`)
-      .join('、');
+  const dayText =
+    days.size === 7
+      ? '天'
+      : [1, 2, 3, 4, 5, 6, 0]
+          .filter(day => days.has(day))
+          .map(day => `週${WEEKDAY_NAMES[day]}`)
+          .join('、');
   if (start === end) return `每${dayText} ${formatMinutes(start)} 執行一次（時區 ${timeZone}）`;
   return `每${dayText} ${formatMinutes(start)}～${formatMinutes(end)}，每 ${intervalMinutes} 分鐘檢查一次（時區 ${timeZone}）`;
 }
@@ -220,7 +238,7 @@ export function formatDateInZone(date, timeZone) {
  */
 export function formatInZone(date, timeZone) {
   const parts = zonedParts(date, timeZone);
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = n => String(n).padStart(2, '0');
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}（週${WEEKDAY_NAMES[weekdayOf(parts)]}）${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 

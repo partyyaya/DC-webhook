@@ -95,22 +95,24 @@ export function buildShopMessages(announcement, { products, otherChanges }, kind
   if (kind === 'updated') header.description = '（公告已更新）';
 
   // 每個商品先圖片、再文字；購買條件、可購買次數與販售時間依序放在文字卡片最後
-  const groups = products.map((product) => {
+  const groups = products.map(product => {
     const descriptionLimit = DESCRIPTION_LIMIT;
-    const contents = product.contents.map(value => value.trim())
-      .filter(value => value && value !== '公告未列出');
+    const contents = product.contents.map(value => value.trim()).filter(value => value && value !== '公告未列出');
     const lines = [
       ...(contents.length > 0 ? [`- **內容物：**${contents.join('、')}`] : []),
-      ...product.links.map((link) => `[${link.text.replace(/[[\]]/g, '')}](${link.url})`),
+      ...product.links.map(link => `[${link.text.replace(/[[\]]/g, '')}](${link.url})`),
     ];
-    const purchaseDetails = truncate([
-      ['購買條件', product.purchaseConditions],
-      ['可購買次數', product.purchaseLimit],
-      ['販售時間', product.salePeriod],
-    ]
-      .filter(([, value]) => typeof value === 'string' && value.trim() && value.trim() !== '公告未註明')
-      .map(([label, value]) => `- **${label}：**${value.trim()}`)
-      .join('\n'), descriptionLimit - 2);
+    const purchaseDetails = truncate(
+      [
+        ['購買條件', product.purchaseConditions],
+        ['可購買次數', product.purchaseLimit],
+        ['販售時間', product.salePeriod],
+      ]
+        .filter(([, value]) => typeof value === 'string' && value.trim() && value.trim() !== '公告未註明')
+        .map(([label, value]) => `- **${label}：**${value.trim()}`)
+        .join('\n'),
+      descriptionLimit - 2,
+    );
     const suffix = purchaseDetails ? `${lines.length > 0 ? '\n' : ''}${purchaseDetails}` : '';
     const description = `${truncate(lines.join('\n'), descriptionLimit - suffix.length)}${suffix}`;
     const textEmbed = {
@@ -128,7 +130,7 @@ export function buildShopMessages(announcement, { products, otherChanges }, kind
       {
         color: EMBED_COLOR,
         title: '其他異動',
-        description: truncate(otherChanges.map((change) => `- ${change}`).join('\n'), DESCRIPTION_LIMIT),
+        description: truncate(otherChanges.map(change => `- ${change}`).join('\n'), DESCRIPTION_LIMIT),
       },
     ]);
   }
@@ -150,7 +152,7 @@ export function buildShopMessages(announcement, { products, otherChanges }, kind
   }
   messages.push(current);
 
-  return messages.map((embeds) => ({ allowed_mentions: NO_MENTIONS, embeds }));
+  return messages.map(embeds => ({ allowed_mentions: NO_MENTIONS, embeds }));
 }
 
 /**
@@ -196,4 +198,3 @@ export function toIsoTimestamp(publishedAt) {
 function truncate(text, limit) {
   return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 }
-

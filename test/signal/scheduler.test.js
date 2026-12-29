@@ -7,7 +7,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-const REPLY = { crypto: [{ symbol: 'BTC', action: 'wait', entry: 0, takeProfit: 0, stopLoss: 0, reason: '趨勢不明', note: '' }] };
+const REPLY = {
+  crypto: [{ symbol: 'BTC', action: 'wait', entry: 0, takeProfit: 0, stopLoss: 0, reason: '趨勢不明', note: '' }],
+};
 
 /**
  * 以假的時間、行情、Discord 與 Codex 執行常駐排程，發送 stopAfterPosts 則訊息後，在下一次等待時結束。
@@ -18,7 +20,9 @@ async function runScheduler(t, { time, stopAfterPosts, failFirstCodex = false })
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'fake-codex');
   const marker = path.join(dir, 'codex-called');
-  await writeFile(bin, `#!${process.execPath}\nconst fs = require('node:fs');
+  await writeFile(
+    bin,
+    `#!${process.execPath}\nconst fs = require('node:fs');
 const args = process.argv.slice(2);
 const first = !fs.existsSync(${JSON.stringify(marker)});
 fs.appendFileSync(${JSON.stringify(marker)}, 'x');
@@ -27,9 +31,13 @@ process.stdin.on('end', () => {
   if (${failFirstCodex} && first) { process.stderr.write('temporary failure'); process.exit(1); }
   fs.writeFileSync(args[args.indexOf('--output-last-message') + 1], ${JSON.stringify(JSON.stringify(REPLY))});
 });
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   const preload = path.join(dir, 'preload.mjs');
-  await writeFile(preload, `
+  await writeFile(
+    preload,
+    `
 import timers from 'node:timers/promises';
 import { syncBuiltinESMExports } from 'node:module';
 const RealDate = Date;
@@ -70,42 +78,62 @@ timers.setTimeout = async ms => {
   currentTime += ms;
 };
 syncBuiltinESMExports();
-`);
+`,
+  );
   const configFile = path.join(dir, 'signal-config.js');
-  await writeFile(configFile, `export default ${JSON.stringify({
-    webhooks: [{ url: 'https://discord.com/api/webhooks/555/testToken' }],
-    schedule: { days: '1-7', start: '08:05', end: '20:05', intervalMinutes: 240, timeZone: 'Asia/Taipei' },
-    markets: { crypto: { symbols: ['BTC'] }, tw: { symbols: [] }, us: { symbols: [] } },
-    aiTimeoutMs: 10000,
-    files: { state: path.join(dir, 'state.json'), discordMessages: path.join(dir, 'posts.jsonl') },
-  })};`);
-  const { stdout, stderr } = await promisify(execFile)(process.execPath, ['--import', preload,
-    fileURLToPath(new URL('../../src/signal/scheduler.js', import.meta.url))], {
-    timeout: 20_000,
-    env: { ...process.env, AI_PROVIDER: 'codex', CODEX_BIN: bin, SIGNAL_CONFIG_FILE: configFile },
-  });
+  await writeFile(
+    configFile,
+    `export default ${JSON.stringify({
+      webhooks: [{ url: 'https://discord.com/api/webhooks/555/testToken' }],
+      schedule: { days: '1-7', start: '08:05', end: '20:05', intervalMinutes: 240, timeZone: 'Asia/Taipei' },
+      markets: { crypto: { symbols: ['BTC'] }, tw: { symbols: [] }, us: { symbols: [] } },
+      aiTimeoutMs: 10000,
+      files: { state: path.join(dir, 'state.json'), discordMessages: path.join(dir, 'posts.jsonl') },
+    })};`,
+  );
+  const { stdout, stderr } = await promisify(execFile)(
+    process.execPath,
+    ['--import', preload, fileURLToPath(new URL('../../src/signal/scheduler.js', import.meta.url))],
+    {
+      timeout: 20_000,
+      env: { ...process.env, AI_PROVIDER: 'codex', CODEX_BIN: bin, SIGNAL_CONFIG_FILE: configFile },
+    },
+  );
   const { calls } = JSON.parse(stdout.match(/ENTRY_RESULT=(.+)/)[1]);
   return { calls, stdout, stderr };
 }
 
-test('啟動時在時段內先分析一次，之後每隔設定的分鐘數先刪除前一次的訊息再發送', async (t) => {
+test('啟動時在時段內先分析一次，之後每隔設定的分鐘數先刪除前一次的訊息再發送', async t => {
   const { calls, stdout } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 4 });
   assert.match(stdout, /每天 08:05～20:05，每 240 分鐘/);
   assert.match(stdout, /下次分析時間：2026-11-18（週三）12:05/);
-  assert.deepEqual(calls.map((call) => call.action), ['POST', 'POST', 'DELETE 901', 'DELETE 902', 'POST', 'POST']);
+  assert.deepEqual(
+    calls.map(call => call.action),
+    ['POST', 'POST', 'DELETE 901', 'DELETE 902', 'POST', 'POST'],
+  );
   assert.equal(calls[0].at, '2026-11-18T02:00:00.000Z');
   assert.equal(calls[2].at, '2026-11-18T04:05:00.000Z');
 });
 
-test('啟動時在時段外不分析，等到開始時間', async (t) => {
+test('啟動時在時段外不分析，等到開始時間', async t => {
   const { calls } = await runScheduler(t, { time: '2026-11-18T06:00:00+08:00', stopAfterPosts: 2 });
-  assert.deepEqual(calls.map((call) => call.action), ['POST', 'POST']);
+  assert.deepEqual(
+    calls.map(call => call.action),
+    ['POST', 'POST'],
+  );
   assert.equal(calls[0].at, '2026-11-18T00:05:00.000Z');
 });
 
-test('執行失敗時等下一個排程時間再執行', async (t) => {
-  const { calls, stderr } = await runScheduler(t, { time: '2026-11-18T10:00:00+08:00', stopAfterPosts: 2, failFirstCodex: true });
+test('執行失敗時等下一個排程時間再執行', async t => {
+  const { calls, stderr } = await runScheduler(t, {
+    time: '2026-11-18T10:00:00+08:00',
+    stopAfterPosts: 2,
+    failFirstCodex: true,
+  });
   assert.match(stderr, /執行失敗，等下一個排程時間再執行/);
-  assert.deepEqual(calls.map((call) => call.action), ['POST', 'POST']);
+  assert.deepEqual(
+    calls.map(call => call.action),
+    ['POST', 'POST'],
+  );
   assert.equal(calls[0].at, '2026-11-18T04:05:00.000Z');
 });

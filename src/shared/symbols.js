@@ -9,7 +9,12 @@ export const SYMBOL_RULES = {
     name: '虛擬貨幣',
     example: 'BTC,ETH,ADA',
     // 轉成大寫，去掉開頭的 $ 與結尾的 USDT 交易對，例如 btc/usdt → BTC
-    normalize: (value) => value.trim().toUpperCase().replace(/^\$/, '').replace(/[/_-]?USDT$/, ''),
+    normalize: value =>
+      value
+        .trim()
+        .toUpperCase()
+        .replace(/^\$/, '')
+        .replace(/[/_-]?USDT$/, ''),
     // 英文字母與數字，例如 BTC、1INCH、1000SATS
     pattern: /^[A-Z0-9]{1,15}$/,
   },
@@ -18,7 +23,11 @@ export const SYMBOL_RULES = {
     example: '2330,2317,0050',
     hint: '；0 開頭的代號（例如 0050）請加引號寫成文字',
     // 代號轉成大寫並去掉 .TW／.TWO 後綴，例如 2330.TW → 2330
-    normalize: (value) => value.trim().toUpperCase().replace(/\.TWO?$/, ''),
+    normalize: value =>
+      value
+        .trim()
+        .toUpperCase()
+        .replace(/\.TWO?$/, ''),
     // 4～6 位數字，可能帶一個英文字母（例如 0050、00878、00679B、2881A）
     pattern: /^\d{4,6}[A-Z]?$/,
   },
@@ -26,7 +35,7 @@ export const SYMBOL_RULES = {
     name: '美股',
     example: 'NVDA,AAPL,MSFT',
     // 代號轉成大寫，去掉開頭的 $，類別股統一用點號，例如 brk-b → BRK.B
-    normalize: (value) => value.trim().toUpperCase().replace(/^\$/, '').replace('-', '.'),
+    normalize: value => value.trim().toUpperCase().replace(/^\$/, '').replace('-', '.'),
     pattern: /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/,
   },
 };
@@ -52,9 +61,15 @@ export function normalizeSymbol(kind, value) {
  */
 export function parseSymbols(kind, text, name) {
   const rule = SYMBOL_RULES[kind];
-  const codes = String(text).split(',').map((part) => part.trim()).filter(Boolean).map(rule.normalize);
-  if (codes.some((code) => !rule.pattern.test(code))) {
-    throw new Error(`${name} 格式錯誤：「${text}」，請使用逗號分隔的${rule.name}代號，例如 ${rule.example}${rule.hint ?? ''}`);
+  const codes = String(text)
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(rule.normalize);
+  if (codes.some(code => !rule.pattern.test(code))) {
+    throw new Error(
+      `${name} 格式錯誤：「${text}」，請使用逗號分隔的${rule.name}代號，例如 ${rule.example}${rule.hint ?? ''}`,
+    );
   }
   return [...new Set(codes)];
 }

@@ -25,7 +25,7 @@ const SLOPE_LOOKBACK = 5;
 // 列出最近幾根的 RSI 與 MACD 柱狀體，供判斷背離
 const SERIES_LENGTH = 5;
 
-const average = (values) => (values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+const average = values => (values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
 
 /**
  * 從第一個非 null 的值開始，以前 period 個值的簡單平均起算，之後逐筆平滑。
@@ -37,7 +37,7 @@ const average = (values) => (values.length > 0 ? values.reduce((sum, value) => s
  */
 function smooth(values, period, step) {
   const result = new Array(values.length).fill(null);
-  const first = values.findIndex((value) => value !== null);
+  const first = values.findIndex(value => value !== null);
   if (first < 0 || values.length - first < period) return result;
   let prev = values.slice(first, first + period).reduce((sum, value) => sum + value, 0) / period;
   result[first + period - 1] = prev;
@@ -76,8 +76,14 @@ export function macd(closes, fast = 12, slow = 26, signalPeriod = 9) {
 /** 相對強弱指標（RSI）：平均跌幅為 0 時為 100，平均漲幅為 0 時為 0。 */
 export function rsi(closes, period = 14) {
   const changes = closes.map((close, i) => (i === 0 ? null : close - closes[i - 1]));
-  const gains = rma(changes.map((change) => (change === null ? null : Math.max(change, 0))), period);
-  const losses = rma(changes.map((change) => (change === null ? null : Math.max(-change, 0))), period);
+  const gains = rma(
+    changes.map(change => (change === null ? null : Math.max(change, 0))),
+    period,
+  );
+  const losses = rma(
+    changes.map(change => (change === null ? null : Math.max(-change, 0))),
+    period,
+  );
   return gains.map((gain, i) => {
     if (gain === null) return null;
     if (losses[i] === 0) return 100;
@@ -132,7 +138,7 @@ export function adx(candles, period = 14) {
     const sum = plusDI[i] + minusDI[i];
     return Math.abs(plusDI[i] - minusDI[i]) / (sum === 0 ? 1 : sum);
   });
-  return { adx: rma(dx, period).map((value) => (value === null ? null : value * 100)), plusDI, minusDI };
+  return { adx: rma(dx, period).map(value => (value === null ? null : value * 100)), plusDI, minusDI };
 }
 
 /**
@@ -158,10 +164,13 @@ export function fibonacci(candles, lookback = FIB_LOOKBACK) {
     trend,
     high: { price: high.high, time: high.time },
     low: { price: low.low, time: low.time },
-    retracements: FIB_RETRACEMENTS.map((ratio) => (trend === 'up' ? level(ratio, high.high, -1) : level(ratio, low.low, 1))),
+    retracements: FIB_RETRACEMENTS.map(ratio =>
+      trend === 'up' ? level(ratio, high.high, -1) : level(ratio, low.low, 1),
+    ),
     // 下降波段跌幅很大時，下方延伸位可能小於 0，不列出
-    extensions: FIB_EXTENSIONS.map((ratio) => (trend === 'up' ? level(ratio, low.low, 1) : level(ratio, high.high, -1)))
-      .filter((extension) => extension.price > 0),
+    extensions: FIB_EXTENSIONS.map(ratio =>
+      trend === 'up' ? level(ratio, low.low, 1) : level(ratio, high.high, -1),
+    ).filter(extension => extension.price > 0),
   };
 }
 
@@ -187,7 +196,7 @@ export function analyzeCandles(candles) {
   if (candles.length < MIN_CANDLES) {
     throw new Error(`已收盤的 K 線只有 ${candles.length} 根，至少需要 ${MIN_CANDLES} 根才能計算指標`);
   }
-  const closes = candles.map((candle) => candle.close);
+  const closes = candles.map(candle => candle.close);
   const last = candles.length - 1;
   const ema20 = ema(closes, 20);
   const ema50 = ema(closes, 50);
@@ -198,11 +207,17 @@ export function analyzeCandles(candles) {
   const adxResult = adx(candles);
   const recent20 = candles.slice(-20);
   const previous = candles.slice(-1 - VOLUME_PERIOD, -1);
-  const averageVolume = average(previous.map((candle) => candle.volume));
+  const averageVolume = average(previous.map(candle => candle.volume));
   // 近 20 根中，收盤上漲與下跌的 K 線各自的平均成交量
-  const changes = candles.slice(-VOLUME_PERIOD).map((candle, i, list) => ({ candle, prev: i > 0 ? list[i - 1] : candles[candles.length - VOLUME_PERIOD - 1] }));
-  const upVolumes = changes.filter(({ candle, prev }) => prev && candle.close > prev.close).map(({ candle }) => candle.volume);
-  const downVolumes = changes.filter(({ candle, prev }) => prev && candle.close < prev.close).map(({ candle }) => candle.volume);
+  const changes = candles
+    .slice(-VOLUME_PERIOD)
+    .map((candle, i, list) => ({ candle, prev: i > 0 ? list[i - 1] : candles[candles.length - VOLUME_PERIOD - 1] }));
+  const upVolumes = changes
+    .filter(({ candle, prev }) => prev && candle.close > prev.close)
+    .map(({ candle }) => candle.volume);
+  const downVolumes = changes
+    .filter(({ candle, prev }) => prev && candle.close < prev.close)
+    .map(({ candle }) => candle.volume);
   const slopeBase = ema50[last - SLOPE_LOOKBACK];
 
   return {
@@ -225,7 +240,12 @@ export function analyzeCandles(candles) {
       cross: lastCross(macdResult),
     },
     rsi: { value: rsiValues[last], prev: rsiValues[last - 1], recent: rsiValues.slice(-SERIES_LENGTH) },
-    adx: { adx: adxResult.adx[last], prev: adxResult.adx[last - 1], plusDI: adxResult.plusDI[last], minusDI: adxResult.minusDI[last] },
+    adx: {
+      adx: adxResult.adx[last],
+      prev: adxResult.adx[last - 1],
+      plusDI: adxResult.plusDI[last],
+      minusDI: adxResult.minusDI[last],
+    },
     atr: atrValues[last],
     volume: {
       last: candles[last].volume,
@@ -237,9 +257,12 @@ export function analyzeCandles(candles) {
     // 成交額（收盤價 × 成交量），以該市場的價格單位計算，用來判斷流動性
     turnover: {
       last: candles[last].close * candles[last].volume,
-      average: average(previous.map((candle) => candle.close * candle.volume)),
+      average: average(previous.map(candle => candle.close * candle.volume)),
     },
-    range20: { high: Math.max(...recent20.map((candle) => candle.high)), low: Math.min(...recent20.map((candle) => candle.low)) },
+    range20: {
+      high: Math.max(...recent20.map(candle => candle.high)),
+      low: Math.min(...recent20.map(candle => candle.low)),
+    },
     fibonacci: fibonacci(candles),
   };
 }

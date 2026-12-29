@@ -14,7 +14,7 @@ loadProjectEnv();
 
 const { file: configFile, label, values } = await loadTopicConfig('stock');
 const settings = section(values, ['webhooks', 'schedule', 'news', 'aiTimeoutMs', 'files'], label);
-const at = (key) => `${label} 的 ${key}`;
+const at = key => `${label} 的 ${key}`;
 const schedule = section(settings.schedule, ['days', 'time', 'timeZone'], at('schedule'));
 const news = section(settings.news, ['twStocks', 'usStocks', 'twCount', 'usCount'], at('news'));
 const files = section(settings.files, ['state', 'discordMessages'], at('files'));
@@ -37,7 +37,7 @@ export const config = {
   configFile,
   // 要發送的 Webhook 清單（至少一個，在 run.js / scheduler.js 檢查）；以 Webhook ID 區分，name 只用於紀錄輸出。
   // 名稱與頭像的記錄依 Webhook ID 分開存放，不與其他主題共用
-  targets: parseWebhookTargets(settings.webhooks, at('webhooks')).map((target) => ({
+  targets: parseWebhookTargets(settings.webhooks, at('webhooks')).map(target => ({
     ...target,
     // 每個 Webhook 自己的名稱與頭像變更提醒設定（webhooks[].webhookProfile），加上記錄檔位置
     webhookProfile: {
@@ -48,7 +48,11 @@ export const config = {
   // 每日新聞紀錄：每個 Webhook 最後完成發送的日期，以及目前在 Discord 上、下次要先刪除的新聞訊息 ID
   stateFile: filePath(files.state, 'data/stock/state.json', at('files.state')),
   // 每則 Discord 訊息的新增、修改、刪除紀錄
-  discordMessagesFile: filePath(files.discordMessages, 'data/stock/discord-messages.jsonl', at('files.discordMessages')),
+  discordMessagesFile: filePath(
+    files.discordMessages,
+    'data/stock/discord-messages.jsonl',
+    at('files.discordMessages'),
+  ),
   news: newsSettings,
   // 呼叫 Discord 時，每個 HTTP 請求的逾時時間
   httpTimeoutMs: 30_000,
@@ -60,11 +64,21 @@ export const config = {
     webSearch: true,
   },
   // npm run stock:schedule 常駐模式的排程：預設每天 08:00 發送一次（台灣時間）
-  schedule: createSchedule({
-    days: listText(schedule.days, '1-7', at('schedule.days')),
-    start: scheduleTime,
-    end: scheduleTime,
-    intervalMinutes: 24 * 60,
-    timeZone: text(schedule.timeZone, 'Asia/Taipei', at('schedule.timeZone')),
-  }, { names: { days: at('schedule.days'), start: at('schedule.time'), end: at('schedule.time'), timeZone: at('schedule.timeZone') } }),
+  schedule: createSchedule(
+    {
+      days: listText(schedule.days, '1-7', at('schedule.days')),
+      start: scheduleTime,
+      end: scheduleTime,
+      intervalMinutes: 24 * 60,
+      timeZone: text(schedule.timeZone, 'Asia/Taipei', at('schedule.timeZone')),
+    },
+    {
+      names: {
+        days: at('schedule.days'),
+        start: at('schedule.time'),
+        end: at('schedule.time'),
+        timeZone: at('schedule.timeZone'),
+      },
+    },
+  ),
 };

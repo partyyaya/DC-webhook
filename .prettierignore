@@ -1,0 +1,4 @@
+package-lock.json
+data/
+env/*.js
+!env/*.example.js

@@ -64,17 +64,23 @@ export function normalizeNewsItem(item) {
  */
 export function selectByPriority(items, { priority, count, codesOf }) {
   // 順位：涉及的項目中，在優先清單裡最前面的位置；都不在清單內則排最後
-  const rank = (item) => Math.min(...codesOf(item).map((code) => priority.indexOf(code)).filter((index) => index >= 0), priority.length);
+  const rank = item =>
+    Math.min(
+      ...codesOf(item)
+        .map(code => priority.indexOf(code))
+        .filter(index => index >= 0),
+      priority.length,
+    );
   // 代表項目：涉及的項目中最優先的一個
-  const main = (item) => priority[rank(item)];
+  const main = item => priority[rank(item)];
   const sorted = [...items].sort((a, b) => rank(a) - rank(b));
 
   // 1. 依清單順序，每個項目先選 1 則，篇數用完就停止
   const picked = new Set();
   for (const code of priority) {
     if (picked.size >= count) break;
-    const available = sorted.filter((item) => !picked.has(item));
-    const choice = available.find((item) => main(item) === code) ?? available.find((item) => codesOf(item).includes(code));
+    const available = sorted.filter(item => !picked.has(item));
+    const choice = available.find(item => main(item) === code) ?? available.find(item => codesOf(item).includes(code));
     if (choice) picked.add(choice);
   }
   // 2. 還有名額時，依排列順序補上其他新聞
@@ -82,7 +88,7 @@ export function selectByPriority(items, { priority, count, codesOf }) {
     if (picked.size >= count) break;
     picked.add(item);
   }
-  return sorted.filter((item) => picked.has(item));
+  return sorted.filter(item => picked.has(item));
 }
 
 /**
@@ -98,21 +104,23 @@ export function selectByPriority(items, { priority, count, codesOf }) {
  * @returns {Array<{content: string, embeds: object[]}>}
  */
 export function buildNewsMessages(news, { heading, sections, dateLabel }) {
-  const messages = sections.filter((section) => news[section.key]?.length > 0).map((section) => ({
-    content: `## ${section.heading}`,
-    embeds: news[section.key].map((item, index) => {
-      // 卡片底部：代號、來源、發布時間，沒有的項目省略
-      const codes = section.codesKey ? item[section.codesKey]?.join('・') : '';
-      const footer = [codes, item.source, item.publishedAt].filter(Boolean).join('｜');
-      return {
-        title: truncate(`${index + 1}. ${item.title}`, 256),
-        url: item.url,
-        color: section.color,
-        ...(item.summary ? { description: item.summary } : {}),
-        ...(footer ? { footer: { text: truncate(footer, 100) } } : {}),
-      };
-    }),
-  }));
+  const messages = sections
+    .filter(section => news[section.key]?.length > 0)
+    .map(section => ({
+      content: `## ${section.heading}`,
+      embeds: news[section.key].map((item, index) => {
+        // 卡片底部：代號、來源、發布時間，沒有的項目省略
+        const codes = section.codesKey ? item[section.codesKey]?.join('・') : '';
+        const footer = [codes, item.source, item.publishedAt].filter(Boolean).join('｜');
+        return {
+          title: truncate(`${index + 1}. ${item.title}`, 256),
+          url: item.url,
+          color: section.color,
+          ...(item.summary ? { description: item.summary } : {}),
+          ...(footer ? { footer: { text: truncate(footer, 100) } } : {}),
+        };
+      }),
+    }));
   if (messages.length > 0) messages[0].content = `# ${heading}｜${dateLabel}\n\n${messages[0].content}`;
   return messages;
 }

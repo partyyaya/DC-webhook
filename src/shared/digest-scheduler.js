@@ -59,7 +59,7 @@ export async function runDigestScheduler({ topic, load }) {
   const { schedule } = config;
 
   // 今天是否所有 Webhook 都已發送完成。紀錄檔損壞時無法判斷，停止排程等人工處理，避免每次都失敗或重複發送。
-  const isCompleted = async (today) => {
+  const isCompleted = async today => {
     try {
       return run.isAllCompleted(await run.loadState(), today);
     } catch (err) {
@@ -68,7 +68,9 @@ export async function runDigestScheduler({ topic, load }) {
     }
   };
 
-  log(`排程模式啟動：${describeSchedule(schedule)}；共 ${config.targets.length} 個 Webhook；當天時間已過但尚未發送時會立即補發。`);
+  log(
+    `排程模式啟動：${describeSchedule(schedule)}；共 ${config.targets.length} 個 Webhook；當天時間已過但尚未發送時會立即補發。`,
+  );
 
   // 主迴圈：判斷今天是否需要發送 → 發送（失敗時稍後重試）→ 等到下一次排程時間，一直重複。
   // 每次發送完才計算下一次，所以不會有兩次發送同時進行的情況。

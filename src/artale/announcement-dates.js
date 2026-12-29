@@ -12,8 +12,15 @@ export function getPublishedTime(announcement) {
   const second = Number(match[6] ?? 0);
   const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   // Date.UTC 會自動進位，需避免把 2/30 或 24:00 誤判成有效發布時間。
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day
-    || date.getUTCHours() !== hour || date.getUTCMinutes() !== minute || date.getUTCSeconds() !== second) return undefined;
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() + 1 !== month ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  )
+    return undefined;
   // 官網以台灣時間（GMT+8）顯示；只提供日期時視為當日 00:00。
   return date.getTime() - 8 * 60 * 60 * 1000;
 }

@@ -25,7 +25,8 @@ const UPDATE_PROMPT = {
 
 // 維護公告分別擷取時間與內容摘要，避免將活動、補償日期混為維護時間。
 const MAINTENANCE_PROMPT = {
-  intro: '你是 Artale（楓之谷世界）官方公告的整理助手。請閱讀下方維護公告，以繁體中文（台灣用語）整理「維護時間與內容摘要」，填入指定的 JSON 欄位。',
+  intro:
+    '你是 Artale（楓之谷世界）官方公告的整理助手。請閱讀下方維護公告，以繁體中文（台灣用語）整理「維護時間與內容摘要」，填入指定的 JSON 欄位。',
   rules: [
     '- periods：維護時段的文字陣列，每個時段一筆，保留日期、開始時間、結束時間及原文註明的時區；未提供的年份、時間或時區不要自行推算或補上。',
     '- 有更正、延長、提前結束或實際完成時間時，採用公告最新說明；明確尚未確定的結束時間可保留「結束時間未定／延長中」等原意。',
@@ -155,15 +156,23 @@ export function buildSummaryPrompt(announcement, category) {
 /** 先列維護時間，再以條列呈現內容摘要；去除空白與重複項目。 */
 export function parseMaintenanceSummary(text) {
   let data;
-  try { data = JSON.parse(text); } catch { throw new Error('AI 回覆的維護摘要不是有效的 JSON'); }
-  if (!data || [data.periods, data.summary].some(list => !Array.isArray(list) || list.some(item => typeof item !== 'string'))) {
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('AI 回覆的維護摘要不是有效的 JSON');
+  }
+  if (
+    !data ||
+    [data.periods, data.summary].some(list => !Array.isArray(list) || list.some(item => typeof item !== 'string'))
+  ) {
     throw new Error('AI 回覆的維護摘要格式不符');
   }
-  const clean = (list) => [...new Set(list.map(item => item.replace(/\s+/g, ' ').trim()).filter(Boolean))];
+  const clean = list => [...new Set(list.map(item => item.replace(/\s+/g, ' ').trim()).filter(Boolean))];
   const periods = clean(data.periods);
   const summary = clean(data.summary);
   const time = periods.length > 0 ? periods.map(period => `維護時間：${period}`).join('\n') : '維護時間：公告未註明';
-  const content = summary.length > 0 ? `維護內容：\n\n${summary.map(item => `- ${item}`).join('\n\n')}` : '維護內容：公告未註明';
+  const content =
+    summary.length > 0 ? `維護內容：\n\n${summary.map(item => `- ${item}`).join('\n\n')}` : '維護內容：公告未註明';
   return `${time}\n\n${content}`;
 }
 
@@ -188,23 +197,23 @@ export function parseShopSummary(text, content) {
   }
 
   // 去除空白、移除空字串與重複項目
-  const cleanList = (list) => [
-    ...new Set((Array.isArray(list) ? list : []).filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim())),
+  const cleanList = list => [
+    ...new Set((Array.isArray(list) ? list : []).filter(s => typeof s === 'string' && s.trim()).map(s => s.trim())),
   ];
   // 網址必須是 http(s) 且出現在公告原文中
-  const inContent = (url) => typeof url === 'string' && /^https?:\/\//.test(url) && content.includes(url);
-  const purchaseInfo = (value) => (typeof value === 'string' && value.trim() !== '公告未註明' ? value.trim() : '');
+  const inContent = url => typeof url === 'string' && /^https?:\/\//.test(url) && content.includes(url);
+  const purchaseInfo = value => (typeof value === 'string' && value.trim() !== '公告未註明' ? value.trim() : '');
 
   const products = data.products
-    .filter((product) => typeof product?.name === 'string' && product.name.trim())
-    .map((product) => ({
+    .filter(product => typeof product?.name === 'string' && product.name.trim())
+    .map(product => ({
       name: product.name.trim(),
       price: typeof product.price === 'string' && product.price.trim() ? product.price.trim() : '價格未註明',
       contents: cleanList(product.contents),
       image: inContent(product.image) ? product.image : null,
       links: (Array.isArray(product.links) ? product.links : [])
-        .filter((link) => inContent(link?.url))
-        .map((link) => ({ text: String(link.text || link.url).trim(), url: link.url })),
+        .filter(link => inContent(link?.url))
+        .map(link => ({ text: String(link.text || link.url).trim(), url: link.url })),
       purchaseConditions: purchaseInfo(product.purchaseConditions),
       purchaseLimit: purchaseInfo(product.purchaseLimit),
       salePeriod: purchaseInfo(product.salePeriod),
@@ -212,7 +221,11 @@ export function parseShopSummary(text, content) {
   const otherChanges = cleanList(data.otherChanges);
 
   // 模型明確回覆兩個空陣列時，代表沒有需通知的內容；非空資料清理後全數無效仍視為錯誤。
-  if (products.length === 0 && otherChanges.length === 0 && (data.products.length > 0 || data.otherChanges.length > 0)) {
+  if (
+    products.length === 0 &&
+    otherChanges.length === 0 &&
+    (data.products.length > 0 || data.otherChanges.length > 0)
+  ) {
     throw new Error('AI 回覆的購物商場資料沒有任何商品或異動');
   }
   return { products, otherChanges };

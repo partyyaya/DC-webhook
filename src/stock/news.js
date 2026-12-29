@@ -61,11 +61,11 @@ export const MARKETS = [
   },
 ];
 
-const marketOf = (key) => MARKETS.find((market) => market.key === key);
+const marketOf = key => MARKETS.find(market => market.key === key);
 
 /** 篇數大於 0、需要搜尋的市場。 */
 export function enabledMarkets(news) {
-  return MARKETS.filter((market) => news[market.countKey] > 0);
+  return MARKETS.filter(market => news[market.countKey] > 0);
 }
 
 /**
@@ -92,8 +92,8 @@ export function buildNewsSchema(news) {
   const items = newsItemSchema({ stocks: { type: 'array', items: { type: 'string' } } });
   return {
     type: 'object',
-    properties: Object.fromEntries(markets.map((market) => [market.key, { type: 'array', items }])),
-    required: markets.map((market) => market.key),
+    properties: Object.fromEntries(markets.map(market => [market.key, { type: 'array', items }])),
+    required: markets.map(market => market.key),
     additionalProperties: false,
   };
 }
@@ -119,7 +119,7 @@ export function buildNewsPrompt({ from, to, timeZone, ...news }) {
     ...marketRules(market, news[market.countKey], news[market.stocksKey]),
     `- stocks：新聞主要涉及的${market.codeRule}；${market.name}大盤或整體市場新聞沒有特定個股時填空陣列。`,
     '- 優先來源（請先逐一查找，再從其他來源補足）：',
-    ...market.preferredSources.map((source) => `  - ${source.name}：${source.url} 。${source.rule}`),
+    ...market.preferredSources.map(source => `  - ${source.name}：${source.url} 。${source.rule}`),
     '- 優先來源仍須符合本次時間範圍、股票清單與重要性；優先來源沒有新內容、無法讀取或與指定股票無關時，改從其他可信來源搜尋，不保留固定名額，也不要編造觀點或用舊文充數。',
     `- 其他可信來源：${market.sources}。先滿足本市場設定的股票涵蓋與篇數；同樣符合條件時優先採用上述來源，剩餘名額再從其他來源挑選重要內容。`,
     '',
@@ -142,7 +142,7 @@ export function buildNewsPrompt({ from, to, timeZone, ...news }) {
     '- 以原始發布時間或資料明確標示的日期判斷時效，不以搜尋收錄、頁面擷取時間代替；無法確認落在本次時間範圍內的內容略過。',
     '- 只整理實際讀到的公開文字、研究內容或字幕；只有影片標題、縮圖或宣傳文案時，不推測完整解盤內容。',
     '- 排除招生、課程與券商開戶廣告、聯絡電話、加入群組邀請、獲利炫耀與重複宣傳；優先保留具體個股、產業或市場分析及其理由。',
-    `- 同一事件只選一則${markets.length > 1 ? `，${markets.map((market) => market.key).join(' 與 ')} 之間也不要重複` : ''}。`,
+    `- 同一事件只選一則${markets.length > 1 ? `，${markets.map(market => market.key).join(' 與 ')} 之間也不要重複` : ''}。`,
     '- 只根據搜尋到的內容撰寫，不要臆測或加入新聞沒有的資訊，也不要提供投資建議或買賣推薦。',
     '- 這是搜尋與整理工作，不需要執行任何指令或讀寫檔案。',
   ].join('\n');
@@ -160,10 +160,7 @@ export function buildNewsPrompt({ from, to, timeZone, ...news }) {
  */
 function marketRules(market, count, stocks) {
   if (stocks.length === 0) {
-    return [
-      `- 選出最重要的${market.name}新聞，例如${market.overview}。`,
-      '- 依重要性由高到低排序。',
-    ];
+    return [`- 選出最重要的${market.name}新聞，例如${market.overview}。`, '- 依重要性由高到低排序。'];
   }
   const covered = stocks.slice(0, count);
   const rules = [
@@ -172,7 +169,9 @@ function marketRules(market, count, stocks) {
     `- ${covered.join('、')} 每檔股票至少 1 則：選該股票在時間範圍內最重要的新聞。`,
   ];
   if (count < stocks.length) {
-    rules.push(`- 篇數上限 ${count} 則少於股票數量，依優先順序只選前 ${count} 檔股票，每檔 1 則；前面的股票在時間範圍內完全沒有相關新聞時，才由下一檔股票遞補。`);
+    rules.push(
+      `- 篇數上限 ${count} 則少於股票數量，依優先順序只選前 ${count} 檔股票，每檔 1 則；前面的股票在時間範圍內完全沒有相關新聞時，才由下一檔股票遞補。`,
+    );
   } else {
     rules.push('- 某檔股票在時間範圍內完全沒有相關新聞時才跳過，不要用其他股票的新聞冒充。');
   }
@@ -205,26 +204,28 @@ export function parseNews(text, news) {
     throw new Error('AI 回覆的新聞資料不是有效的 JSON');
   }
   const markets = enabledMarkets(news);
-  if (!data || typeof data !== 'object' || markets.some((market) => !Array.isArray(data[market.key]))) {
+  if (!data || typeof data !== 'object' || markets.some(market => !Array.isArray(data[market.key]))) {
     throw new Error('AI 回覆的新聞資料格式不符');
   }
 
   const seenUrls = new Set();
-  const result = Object.fromEntries(MARKETS.map((market) => [market.key, []]));
+  const result = Object.fromEntries(MARKETS.map(market => [market.key, []]));
   for (const market of markets) {
     const items = data[market.key]
-      .map((item) => normalizeItem(item, market))
-      .filter((item) => {
+      .map(item => normalizeItem(item, market))
+      .filter(item => {
         if (!item || seenUrls.has(item.url)) return false;
         seenUrls.add(item.url);
         return true;
       });
     result[market.key] = selectByPriority(items, {
-      priority: news[market.stocksKey], count: news[market.countKey], codesOf: (item) => item.stocks,
+      priority: news[market.stocksKey],
+      count: news[market.countKey],
+      codesOf: item => item.stocks,
     });
   }
 
-  if (Object.values(result).every((list) => list.length === 0)) {
+  if (Object.values(result).every(list => list.length === 0)) {
     throw new Error('AI 沒有找到任何符合時間範圍的新聞');
   }
   return result;
@@ -241,7 +242,7 @@ function normalizeItem(item, market) {
   const news = normalizeNewsItem(item);
   if (!news) return null;
   const stocks = (Array.isArray(item.stocks) ? item.stocks : [])
-    .filter((code) => typeof code === 'string' && code.trim())
-    .map((code) => normalizeSymbol(market.key, code));
+    .filter(code => typeof code === 'string' && code.trim())
+    .map(code => normalizeSymbol(market.key, code));
   return { ...news, stocks: [...new Set(stocks)] };
 }

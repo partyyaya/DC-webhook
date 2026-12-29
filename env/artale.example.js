@@ -35,10 +35,11 @@ export default {
   // ---- 要檢查的公告分類 ----
   // 有變化才發送，固定順序：維護 → 更新 → 購物商場；只讀第一頁：維護最新 1 篇、版本更新最新 3 篇、商城最新 1 篇
   // 可用值：update（更新）、bm（購物商場）、event（活動）、maintenance（維護）、sanction（制裁）、all（全部）
-  newsCategories: ['maintenance', 'update', 'bm'],
+  // instagram 另從官方 IG 貼文和圖片擷取序號；移除即停用。all 只涵蓋官網。
+  newsCategories: ['maintenance', 'update', 'bm', 'instagram'],
 
   // ---- npm run artale:schedule 常駐模式的排程 ----
-  // 啟動時先比對第一頁；之後在指定星期與時段內，每隔固定分鐘檢查一次（以下為每週二 08:20、09:20、…、17:20）
+  // 官網與 IG 啟動時先檢查一次，之後在指定星期與時段內，每隔固定分鐘檢查一次（以下為每週二 08:20、09:20、…、17:20）
   schedule: {
     days: '2', // 星期幾：1～7（1=週一 … 7=週日），可寫 '2'、'1-5'、'2,4'
     start: '08:20', // 每天第一次檢查的時間（24 小時制 HH:MM）

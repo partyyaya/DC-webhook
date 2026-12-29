@@ -42,16 +42,22 @@ export const REACTION_SCHEMA = {
  * @param {object} [options.requestOptions] Discord 請求選項（逾時時間等）
  * @returns {Promise<{status: 'disabled' | 'recorded' | 'unchanged' | 'changed' | 'failed', avatarChanged?: boolean, nameChanged?: boolean, content?: string}>}
  */
-export async function checkWebhookProfile(webhookUrl, {
-  personaPrompt = '', avatarMessage = '', nameMessage = '', ai, profileFile, historyFile, requestOptions = {},
-}) {
+export async function checkWebhookProfile(
+  webhookUrl,
+  { personaPrompt = '', avatarMessage = '', nameMessage = '', ai, profileFile, historyFile, requestOptions = {} },
+) {
   if (!personaPrompt && !avatarMessage && !nameMessage) return { status: 'disabled' };
   try {
     const current = await getWebhookProfile(webhookUrl, requestOptions);
     if (!/^\d+$/.test(current.id)) throw new Error('Discord 未回傳有效的 Webhook ID');
     if (!profileFile) throw new Error('未指定 Webhook 名稱與頭像記錄檔');
     const previous = await loadProfile(profileFile);
-    const profile = { webhookId: current.id, name: current.name, avatar: current.avatar, checkedAt: new Date().toISOString() };
+    const profile = {
+      webhookId: current.id,
+      name: current.name,
+      avatar: current.avatar,
+      checkedAt: new Date().toISOString(),
+    };
 
     // 第一次檢查，或此主題已改用另一個 Webhook：只記錄目前狀態
     if (!previous || previous.webhookId !== current.id) {
@@ -63,7 +69,9 @@ export async function checkWebhookProfile(webhookUrl, {
     const avatarChanged = previous.avatar !== current.avatar;
     const nameChanged = previous.name !== current.name;
     if (!avatarChanged && !nameChanged) return { status: 'unchanged' };
-    const changes = [avatarChanged && '頭像', nameChanged && `名稱（「${previous.name}」→「${current.name}」）`].filter(Boolean).join('、');
+    const changes = [avatarChanged && '頭像', nameChanged && `名稱（「${previous.name}」→「${current.name}」）`]
+      .filter(Boolean)
+      .join('、');
 
     // 有角色設定時由 AI 寫感想，否則使用固定文字；第一行頭像、第二行名稱
     const lines = personaPrompt
@@ -73,9 +81,14 @@ export async function checkWebhookProfile(webhookUrl, {
 
     if (content) {
       const post = await managePost('create', webhookUrl, {
-        payload: { content }, historyFile, requestOptions, metadata: { title: 'Webhook 名稱／頭像變更提醒' },
+        payload: { content },
+        historyFile,
+        requestOptions,
+        metadata: { title: 'Webhook 名稱／頭像變更提醒' },
       });
-      log(`偵測到 Webhook ${changes}被更換，已發送${personaPrompt ? ' AI 感想' : '提醒'}（Discord 訊息 ID：${post.messageId}）。`);
+      log(
+        `偵測到 Webhook ${changes}被更換，已發送${personaPrompt ? ' AI 感想' : '提醒'}（Discord 訊息 ID：${post.messageId}）。`,
+      );
     } else {
       log(`偵測到 Webhook ${changes}被更換，未設定對應的提醒文字，不發送。`);
     }
@@ -89,7 +102,7 @@ export async function checkWebhookProfile(webhookUrl, {
 
 /** 沒有角色設定時的固定文字；被更換的項目沒有設定文字時略過該行。 */
 function fixedLines({ avatarMessage, nameMessage, current, previous, avatarChanged, nameChanged }) {
-  const fill = (text) => text.replaceAll('{name}', current.name).replaceAll('{oldName}', previous.name);
+  const fill = text => text.replaceAll('{name}', current.name).replaceAll('{oldName}', previous.name);
   const lines = [];
   if (avatarChanged && avatarMessage) lines.push(fill(avatarMessage));
   if (nameChanged && nameMessage) lines.push(fill(nameMessage));
@@ -116,12 +129,16 @@ async function reactWithAi({ personaPrompt, ai, current, previous, avatarChanged
     const prompt = buildReactionPrompt({ personaPrompt, current, previous, avatarChanged, nameChanged });
     const reply = await summarizeWithAi(prompt, { ...ai, webSearch: false, schema: REACTION_SCHEMA, images });
     let data;
-    try { data = JSON.parse(reply); } catch { throw new Error('AI 回覆的感想不是有效的 JSON'); }
-    const clean = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 500) : '');
+    try {
+      data = JSON.parse(reply);
+    } catch {
+      throw new Error('AI 回覆的感想不是有效的 JSON');
+    }
+    const clean = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 500) : '');
     const lines = [];
     if (avatarChanged) lines.push(clean(data?.avatar));
     if (nameChanged) lines.push(clean(data?.name));
-    if (lines.some((line) => !line)) throw new Error('AI 沒有寫出被更換項目的感想');
+    if (lines.some(line => !line)) throw new Error('AI 沒有寫出被更換項目的感想');
     log(`AI 感想：${lines.join(' / ')}`);
     return lines;
   } finally {
@@ -137,7 +154,9 @@ async function reactWithAi({ personaPrompt, ai, current, previous, avatarChanged
 export function buildReactionPrompt({ personaPrompt, current, previous, avatarChanged, nameChanged }) {
   const avatarStatus = !avatarChanged
     ? '沒有被更換'
-    : current.avatar ? '被更換了，新頭像就是附上的圖片' : '自訂頭像被移除，改回 Discord 的預設頭像（沒有附圖）';
+    : current.avatar
+      ? '被更換了，新頭像就是附上的圖片'
+      : '自訂頭像被移除，改回 Discord 的預設頭像（沒有附圖）';
   return [
     '角色設定：',
     '"""',
@@ -163,9 +182,11 @@ async function downloadAvatar(webhookId, avatar, { timeoutMs = 30_000 } = {}) {
   if (!/^\d+$/.test(webhookId) || !/^(a_)?[0-9a-f]+$/.test(avatar)) throw new Error('頭像資料格式不符');
   let res;
   try {
-    res = await fetch(`https://cdn.discordapp.com/avatars/${webhookId}/${avatar}.png?size=256`, { signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetch(`https://cdn.discordapp.com/avatars/${webhookId}/${avatar}.png?size=256`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch (err) {
-    throw new Error(`下載新頭像失敗：${err.name === 'TimeoutError' ? '請求逾時' : '無法連線'}`);
+    throw new Error(`下載新頭像失敗：${err.name === 'TimeoutError' ? '請求逾時' : '無法連線'}`, { cause: err });
   }
   if (!res.ok) throw new Error(`下載新頭像失敗：HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
@@ -175,10 +196,14 @@ async function downloadAvatar(webhookId, avatar, { timeoutMs = 30_000 } = {}) {
 async function loadProfile(file) {
   try {
     const profile = JSON.parse(await readFile(file, 'utf8'));
-    return { webhookId: String(profile?.webhookId ?? ''), name: String(profile?.name ?? ''), avatar: profile?.avatar ?? null };
+    return {
+      webhookId: String(profile?.webhookId ?? ''),
+      name: String(profile?.name ?? ''),
+      avatar: profile?.avatar ?? null,
+    };
   } catch (err) {
     if (err.code === 'ENOENT') return null;
-    throw new Error(`讀取 Webhook 記錄 ${file} 失敗：${err.message}`);
+    throw new Error(`讀取 Webhook 記錄 ${file} 失敗：${err.message}`, { cause: err });
   }
 }
 

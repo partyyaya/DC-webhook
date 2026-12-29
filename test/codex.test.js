@@ -6,8 +6,10 @@ import { after, before, test } from 'node:test';
 import { summarizeWithCodex } from '../src/shared/codex.js';
 
 const OUTPUT_SCHEMA = {
-  type: 'object', properties: { summary: { type: 'string' } },
-  required: ['summary'], additionalProperties: false,
+  type: 'object',
+  properties: { summary: { type: 'string' } },
+  required: ['summary'],
+  additionalProperties: false,
 };
 
 const FAKE_CODEX = {
@@ -68,7 +70,11 @@ test('需要網路搜尋時以 -c web_search="live" 開放，預設不開放', a
 });
 
 test('附加圖片時以 --image 傳入，並放在其他選項之前', async () => {
-  const reply = await summarizeWithCodex('看圖', { bin: bins.ok, timeoutMs: 10_000, images: ['/tmp/a.png', '/tmp/b.png'] });
+  const reply = await summarizeWithCodex('看圖', {
+    bin: bins.ok,
+    timeoutMs: 10_000,
+    images: ['/tmp/a.png', '/tmp/b.png'],
+  });
   const { args } = JSON.parse(reply);
   assert.deepEqual(args.slice(0, 5), ['exec', '--image', '/tmp/a.png', '--image', '/tmp/b.png']);
   assert.equal(args[5], '--skip-git-repo-check');
@@ -91,4 +97,3 @@ test('Codex CLI 失敗時帶出錯誤訊息', async () => {
 test('Codex CLI 逾時會被終止', async () => {
   await assert.rejects(summarizeWithCodex('x', { bin: bins.hang, timeoutMs: 300 }), /逾時/);
 });
-

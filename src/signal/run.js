@@ -22,18 +22,22 @@ import { formatDateInZone } from '../shared/schedule.js';
 
 /** 紀錄輸出用的市場設定，例如「虛擬貨幣 日線（BTC、ETH）、台股 日線（AUTO）」。 */
 function describeMarkets(markets) {
-  return MARKETS.filter((market) => isMarketEnabled(markets[market.key])).map((market) => {
-    const { auto, symbols, interval } = markets[market.key];
-    return `${market.name} ${INTERVALS[interval].label}（${[...symbols, ...(auto ? ['AUTO'] : [])].join('、')}）`;
-  }).join('、');
+  return MARKETS.filter(market => isMarketEnabled(markets[market.key]))
+    .map(market => {
+      const { auto, symbols, interval } = markets[market.key];
+      return `${market.name} ${INTERVALS[interval].label}（${[...symbols, ...(auto ? ['AUTO'] : [])].join('、')}）`;
+    })
+    .join('、');
 }
 
 /** 紀錄輸出用的單一建議，例如「做多（現價）：進場 62000、止盈 65000、止損 60000、風險報酬比 1:2.1」。 */
 function describeSignal(signal) {
   if (signal.action !== 'trade') return '觀望';
-  const price = (value) => formatPrice(value, signal.price);
-  return `${signal.direction === 'short' ? '做空' : '做多'}（${signal.entryType === 'limit' ? '限價' : '現價'}）：進場 ${price(signal.entry)}、止盈 ${price(signal.takeProfit)}、`
-    + `止損 ${price(signal.stopLoss)}、風險報酬比 1:${signal.riskReward.toFixed(1)}`;
+  const price = value => formatPrice(value, signal.price);
+  return (
+    `${signal.direction === 'short' ? '做空' : '做多'}（${signal.entryType === 'limit' ? '限價' : '現價'}）：進場 ${price(signal.entry)}、止盈 ${price(signal.takeProfit)}、` +
+    `止損 ${price(signal.stopLoss)}、風險報酬比 1:${signal.riskReward.toFixed(1)}`
+  );
 }
 
 export const { assertTargets, runDaily: runOnce } = createDailyDigest({
@@ -51,18 +55,24 @@ export const { assertTargets, runDaily: runOnce } = createDailyDigest({
       const listed = market.items.length + market.errors.length;
       if (listed > 0) parts.push(`指定 ${listed} 個，取得 ${market.items.length} 個的資料`);
       if (market.auto && !market.failure) {
-        parts.push(`AUTO 候選 ${market.candidates} 個，其中 ${market.autoItems.length} 個${market.allowShort ? '趨勢明確' : '趨勢向上'}，最多挑選 ${market.autoLimit} 個`);
+        parts.push(
+          `AUTO 候選 ${market.candidates} 個，其中 ${market.autoItems.length} 個${market.allowShort ? '趨勢明確' : '趨勢向上'}，最多挑選 ${market.autoLimit} 個`,
+        );
       }
       if (parts.length > 0) log(`[${name}] ${parts.join('；')}`);
     }
-    if (plan.every((market) => market.loaded === 0)) throw new Error('所有標的都無法取得行情資料，本次不發送（前一次的訊息保留在頻道上）');
+    if (plan.every(market => market.loaded === 0))
+      throw new Error('所有標的都無法取得行情資料，本次不發送（前一次的訊息保留在頻道上）');
 
     // 步驟 2：交給 AI 判斷是否做單；沒有指定代號、AUTO 的候選也都沒有通過趨勢篩選時，不需要呼叫 AI
     const total = plan.reduce((sum, market) => sum + market.items.length + market.autoItems.length, 0);
     let reply = '{}';
     if (total > 0) {
       log(`以 ${aiLabel(config.ai.provider)} 判斷是否做單：共 ${total} 個標的，約需數分鐘…`);
-      reply = await summarizeWithAi(buildSignalPrompt(plan, { now: to, timeZone }), { ...config.ai, schema: buildSignalSchema(plan) });
+      reply = await summarizeWithAi(buildSignalPrompt(plan, { now: to, timeZone }), {
+        ...config.ai,
+        schema: buildSignalSchema(plan),
+      });
     } else {
       log('沒有需要交給 AI 判斷的標的（AUTO 的候選都沒有通過趨勢篩選）。');
     }
@@ -72,11 +82,15 @@ export const { assertTargets, runDaily: runOnce } = createDailyDigest({
       for (const warning of market.warnings) logError(`[${name}] ${warning}`);
       for (const signal of market.signals) log(`  [${name} ${signal.symbol}] ${describeSignal(signal)}`);
       for (const signal of market.autoSignals) log(`  [${name} AUTO ${signal.symbol}] ${describeSignal(signal)}`);
-      if (market.auto && !market.failure && market.autoSignals.length === 0) log(`  [${name} AUTO] 沒有符合做單條件的標的`);
+      if (market.auto && !market.failure && market.autoSignals.length === 0)
+        log(`  [${name} AUTO] 沒有符合做單條件的標的`);
     }
 
     // 步驟 3：按各市場開關替已通過檢查的做單標的繪圖；所有 Webhook 共用同一份內容與圖片
     const charts = await buildSignalCharts(results, plan, { now: to, timeZone });
-    return { news: results, messages: buildDiscordMessages(results, { dateLabel: formatDateInZone(to, timeZone), charts }) };
+    return {
+      news: results,
+      messages: buildDiscordMessages(results, { dateLabel: formatDateInZone(to, timeZone), charts }),
+    };
   },
 });

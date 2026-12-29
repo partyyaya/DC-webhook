@@ -1,16 +1,16 @@
 /**
  * 主流程模組：把各模組串起來，完成一次完整的公告檢查。
  *
- * 依設定檔 newsCategories 的分類（預設「維護」、「更新」與「購物商場」）分兩個階段處理：
+ * 依設定檔 newsCategories 的分類（預設「維護」、「更新」、「購物商場」與「官方 IG 序號」）分兩個階段處理：
  *
- *   第一階段：抓取並轉譯各分類第一頁中符合本輪範圍的公告  （client.js）
+ *   第一階段：抓取官網公告與 IG 公開貼文（client.js、instagram.js）
  *     任何一個分類發生「內容轉譯錯誤」（ContentParseError，通常是官網結構改變），
  *     就整次停止、什麼都不發送，並把錯誤往外拋，讓 index.js / scheduler.js 結束程式。
  *
  *   第二階段：依分類順序與發布時間逐篇執行
  *     1. 計算雜湊值並與紀錄比對        （state.js）
  *     2. 沒有變化就跳過該篇公告
- *     3. 有變化才呼叫 AI 產生摘要       （summarize.js）
+ *     3. 有變化才產生摘要或擷取序號（summarize.js、instagram.js）
  *     4. 發送到 Discord Webhook         （../shared/posts.js）
  *     5. 記錄已發送的公告版本          （state.js）
  *
@@ -20,10 +20,19 @@ import { categoryUrl, fetchAnnouncementsInRange, NEWS_CATEGORIES } from './clien
 import { getPublishedTime } from './announcement-dates.js';
 import { config } from './config.js';
 import { buildDiscordMessages } from './format.js';
+import { extractInstagramCodes, fetchInstagram, instagramMessages } from './instagram.js';
 import { managePost } from '../shared/posts.js';
 import { ContentParseError } from './errors.js';
 import { log, logError } from '../shared/log.js';
-import { detectChange, hashAnnouncement, loadState, recordNotified, saveState, targetState, withTargetState } from './state.js';
+import {
+  detectChange,
+  hashAnnouncement,
+  loadState,
+  recordNotified,
+  saveState,
+  targetState,
+  withTargetState,
+} from './state.js';
 import {
   buildSummaryPrompt,
   MAINTENANCE_SCHEMA,
@@ -48,7 +57,9 @@ const NOTIFICATION_PRIORITY = { maintenance: 0, update: 1, bm: 2 };
 /** 確認至少設定了一個 Webhook。 */
 export function assertTargets() {
   if (config.targets.length === 0) {
-    throw new Error('尚未設定 Webhook：請在 env/artale.js 的 webhooks 填入至少一個 Webhook（範例見 env/artale.example.js）');
+    throw new Error(
+      '尚未設定 Webhook：請在 env/artale.js 的 webhooks 填入至少一個 Webhook（範例見 env/artale.example.js）',
+    );
   }
 }
 
@@ -88,7 +99,9 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
   if (!dryRun) {
     for (const target of config.targets) {
       await checkWebhookProfile(target.url, {
-        ...target.webhookProfile, ai: config.ai, historyFile: config.discordMessagesFile,
+        ...target.webhookProfile,
+        ai: config.ai,
+        historyFile: config.discordMessagesFile,
         requestOptions: { timeoutMs: config.httpTimeoutMs },
       });
     }
@@ -98,11 +111,18 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
   const endTime = new Date(now).getTime();
   const startTime = startup ? 0 : endTime - config.schedule.intervalMinutes * 60_000;
   if (!Number.isFinite(endTime)) throw new Error('執行時間無效');
-  const showTime = time => new Date(time + 8 * 60 * 60 * 1000).toISOString().replace('T', ' ').replace('Z', '（GMT+8）');
-  if (startup) log('啟動檢查：第一頁維護最新 1 篇、版本更新最新 3 篇、商城最新 1 篇，不限制回溯分鐘數。');
-  else log(`公告檢查範圍：${showTime(startTime)} ～ ${showTime(endTime)}（含起訖時間，只讀第一頁；版本更新最新 3 篇不限制回溯分鐘數）`);
+  const showTime = time =>
+    new Date(time + 8 * 60 * 60 * 1000).toISOString().replace('T', ' ').replace('Z', '（GMT+8）');
+  const categories = config.newsCategories;
+  if (categories.some(category => category !== 'instagram')) {
+    if (startup) log('啟動檢查：第一頁維護最新 1 篇、版本更新最新 3 篇、商城最新 1 篇，不限制回溯分鐘數。');
+    else
+      log(
+        `公告檢查範圍：${showTime(startTime)} ～ ${showTime(endTime)}（含起訖時間，只讀第一頁；版本更新最新 3 篇不限制回溯分鐘數）`,
+      );
+  }
   const failedLabels = [];
-  const selected = new Set(config.newsCategories);
+  const selected = new Set(categories);
   const fetchCategories = [...selected];
   // 只選維護時，也需要讀取版本更新公告作發布時間比對，但不因此發送版本更新。
   if (selected.has('maintenance') && !selected.has('update')) fetchCategories.push('update');
@@ -114,19 +134,29 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
   for (const category of fetchCategories) {
     const label = NEWS_CATEGORIES[category];
     try {
+      if (category === 'instagram') {
+        const posts = await fetchInstagram({ timeoutMs: config.httpTimeoutMs, now: endTime });
+        for (const announcement of posts) fetched.push({ category, label, announcement });
+        log(`[${label}] 公開頁面近 7 天內符合檢查條件的貼文共 ${posts.length} 篇。`);
+        continue;
+      }
       const limit = selected.has(category) ? ANNOUNCEMENT_LIMITS[category] : 1;
       // 版本更新可能在數天後更正內文，不能用原始發布時間排除內容比對。
       const categoryStartTime = category === 'update' ? 0 : startTime;
       const { announcements, latestAnnouncement } = await fetchAnnouncementsInRange({
         newsUrl: categoryUrl(category),
         timeoutMs: config.httpTimeoutMs,
-        startTime: categoryStartTime, endTime,
+        startTime: categoryStartTime,
+        endTime,
         includeLatest: selected.has('maintenance') && category === 'update',
         limit,
       });
       if (category === 'update') latestUpdate = latestAnnouncement;
       for (const announcement of announcements) fetched.push({ category, label, announcement });
-      if (selected.has(category)) log(`[${label}] 第一頁${limit ? `最新 ${limit} 篇中` : '中'}符合${startup || category === 'update' ? '檢查範圍（不限制回溯分鐘數）' : '時間範圍'}的公告共 ${announcements.length} 篇。`);
+      if (selected.has(category))
+        log(
+          `[${label}] 第一頁${limit ? `最新 ${limit} 篇中` : '中'}符合${startup || category === 'update' ? '檢查範圍（不限制回溯分鐘數）' : '時間範圍'}的公告共 ${announcements.length} 篇。`,
+        );
     } catch (err) {
       // 內容轉譯錯誤：加上分類名稱後往外拋，整次停止
       if (err instanceof ContentParseError) {
@@ -143,10 +173,14 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
   let state = await loadStates();
   if (state.migrated && !dryRun) await saveState(config.stateFile, state);
   const results = [];
-  const notifications = fetched.filter(item => selected.has(item.category))
-    .sort((a, b) => (NOTIFICATION_PRIORITY[a.category] ?? 3) - (NOTIFICATION_PRIORITY[b.category] ?? 3)
-      || config.newsCategories.indexOf(a.category) - config.newsCategories.indexOf(b.category)
-      || getPublishedTime(a.announcement) - getPublishedTime(b.announcement));
+  const notifications = fetched
+    .filter(item => selected.has(item.category))
+    .sort(
+      (a, b) =>
+        (NOTIFICATION_PRIORITY[a.category] ?? 3) - (NOTIFICATION_PRIORITY[b.category] ?? 3) ||
+        categories.indexOf(a.category) - categories.indexOf(b.category) ||
+        getPublishedTime(a.announcement) - getPublishedTime(b.announcement),
+    );
   for (const item of notifications) {
     try {
       if (item.category === 'maintenance') {
@@ -158,7 +192,9 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
         const updateTime = getPublishedTime(latestUpdate);
         const maintenanceTime = getPublishedTime(item.announcement);
         if (updateTime !== undefined && maintenanceTime !== undefined && updateTime > maintenanceTime) {
-          log(`[維護] 版本更新發布時間 ${latestUpdate.publishedAt || latestUpdate.date} 晚於維護公告發布時間 ${item.announcement.publishedAt || item.announcement.date}，略過維護公告。`);
+          log(
+            `[維護] 版本更新發布時間 ${latestUpdate.publishedAt || latestUpdate.date} 晚於維護公告發布時間 ${item.announcement.publishedAt || item.announcement.date}，略過維護公告。`,
+          );
           results.push({ category: item.category, status: 'outdated', state, announcement: item.announcement });
           continue;
         }
@@ -192,7 +228,7 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
  */
 async function notifyIfChanged({ category, label, announcement }, state, { dryRun, force }) {
   // 每行紀錄前面加上分類名稱，例如「[購物商場] 公告：…」
-  const say = (message) => log(`[${label}] ${message}`);
+  const say = message => log(`[${label}] ${message}`);
 
   // 步驟 1：計算內容雜湊值，每個 Webhook 各自用公告 ID + 雜湊值比對已發送紀錄。
   // 預覽模式沒有設定 Webhook 時，以空紀錄比對（視為新公告）
@@ -200,7 +236,7 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
   say(`公告：${announcement.title}（ID ${announcement.id}，${announcement.publishedAt}，hash ${hash.slice(0, 12)}）`);
   const targets = config.targets.length > 0 ? config.targets : [{ name: '預覽', webhookId: '' }];
   const pending = targets
-    .map((target) => ({ target, change: detectChange(targetState(state, target.webhookId), announcement.id, hash) }))
+    .map(target => ({ target, change: detectChange(targetState(state, target.webhookId), announcement.id, hash) }))
     .filter(({ change }) => change.changed || force);
 
   // 步驟 2：所有 Webhook 都沒有變化就跳過這篇公告
@@ -209,25 +245,37 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
     return { category, status: 'unchanged', state, announcement };
   }
 
-  // 步驟 3：呼叫一次 AI 產生摘要，所有 Webhook 共用；再依各 Webhook 的比對結果分組排版
-  // （標題標籤與「（公告已更新）」由程式加上），商城可能有多則訊息
+  // 步驟 3：同篇只擷取或摘要一次。IG 貼文改字或重貼時，各 Webhook 只發尚未通知的序號。
+  const isInstagram = category === 'instagram';
+  say(isInstagram ? '開始擷取兌換序號…' : '開始產生摘要…');
+  const codes = isInstagram ? await extractInstagramCodes(announcement, config) : undefined;
+  const summary = isInstagram ? undefined : await summarize(announcement, category, dryRun, say);
   const groups = new Map();
   for (const { target, change } of pending) {
-    if (!groups.has(change.kind)) groups.set(change.kind, { targets: [] });
-    groups.get(change.kind).targets.push(target);
+    const history = targetState(state, target.webhookId).notified;
+    const fresh = codes?.filter(code => force || !history.some(version => version.codes?.includes(code)));
+    const key = isInstagram ? JSON.stringify(fresh) : change.kind;
+    if (!groups.has(key)) {
+      const messages = isInstagram
+        ? instagramMessages(announcement, fresh)
+        : buildDiscordMessages(announcement, summary, change.kind, category);
+      groups.set(key, { kind: change.kind, targets: [], messages });
+    }
+    groups.get(key).targets.push(target);
   }
-  for (const [kind, group] of groups) {
-    say(`${CHANGE_MESSAGES[kind]}${config.targets.length > 1 ? `：${group.targets.map(describeTarget).join('、')}` : ''}`);
+  for (const group of groups.values()) {
+    say(
+      `${CHANGE_MESSAGES[group.kind]}${config.targets.length > 1 ? `：${group.targets.map(describeTarget).join('、')}` : ''}`,
+    );
   }
-  say('開始產生摘要…');
-  const summary = await summarize(announcement, category, dryRun, say);
-  for (const [kind, group] of groups) group.messages = buildDiscordMessages(announcement, summary, kind, category);
   const messages = groups.values().next().value.messages;
 
   // 預覽模式：只印出將發送的內容，不發送也不寫紀錄
   if (dryRun) {
-    for (const [kind, group] of groups) {
-      say(`--dry-run：不發送 Discord、不更新紀錄，${groups.size > 1 ? `${kind} 版本` : ''}預計發送 ${group.messages.length} 則訊息，內容如下：`);
+    for (const group of groups.values()) {
+      say(
+        `--dry-run：不發送 Discord、不更新紀錄，${groups.size > 1 ? `${group.targets.map(describeTarget).join('、')} ` : ''}預計發送 ${group.messages.length} 則訊息，內容如下：`,
+      );
       console.log(JSON.stringify(group.messages, null, 2));
     }
     return { category, status: 'dry-run', state, announcement, messages };
@@ -235,7 +283,14 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
 
   // 步驟 4：依序發送到每個需要通知的 Webhook；失敗的 Webhook 不記錄公告版本，仍在後續檢查範圍時才重試。
   // 步驟 5：該 Webhook 發送成功或沒有需通知的內容時記錄此版本，避免重複通知或每次重新摘要
-  const version = { id: announcement.id, hash, title: announcement.title, publishedAt: announcement.publishedAt, url: announcement.url };
+  const version = {
+    id: announcement.id,
+    hash,
+    title: announcement.title,
+    publishedAt: announcement.publishedAt,
+    url: announcement.url,
+  };
+  if (isInstagram) version.codes = codes;
   const failedTargets = [];
   for (const [, group] of groups) {
     for (const target of group.targets) {
@@ -243,25 +298,38 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
       try {
         for (const payload of group.messages) {
           const post = await managePost('create', target.url, {
-            payload, historyFile: config.discordMessagesFile,
+            payload,
+            historyFile: config.discordMessagesFile,
             metadata: { announcementId: announcement.id, category, title: announcement.title },
             requestOptions: { timeoutMs: config.httpTimeoutMs },
           });
           say(`[${where}] Discord 訊息 ID：${post.messageId}`);
         }
-        state = withTargetState(state, target.webhookId,
-          recordNotified(targetState(state, target.webhookId), { ...version, notifiedAt: new Date().toISOString() }));
+        state = withTargetState(
+          state,
+          target.webhookId,
+          recordNotified(targetState(state, target.webhookId), { ...version, notifiedAt: new Date().toISOString() }),
+        );
         await saveState(config.stateFile, state);
-        say(group.messages.length > 0
-          ? `[${where}] 已發送 ${group.messages.length} 則訊息到 Discord 並記錄此公告版本。`
-          : `[${where}] 沒有需通知的內容，不發送 Discord，已記錄此公告版本。`);
+        say(
+          group.messages.length > 0
+            ? `[${where}] 已發送 ${group.messages.length} 則訊息到 Discord 並記錄此公告版本。`
+            : `[${where}] 沒有需通知的內容，不發送 Discord，已記錄此公告版本。`,
+        );
       } catch (err) {
         logError(`[${label}][${where}] 發送失敗：${err.message}`);
         failedTargets.push(where);
       }
     }
   }
-  return { category, status: failedTargets.length === pending.length ? 'failed' : 'sent', state, announcement, messages, failedTargets };
+  return {
+    category,
+    status: failedTargets.length === pending.length ? 'failed' : 'sent',
+    state,
+    announcement,
+    messages,
+    failedTargets,
+  };
 }
 
 /**
@@ -296,7 +364,8 @@ async function summarize(announcement, category, dryRun, say) {
     if (!dryRun) throw err;
     say(`${aiLabel(config.ai.provider)} 摘要失敗，--dry-run 改用預覽內容代替：${err.message}`);
     // 維護預覽保留時間與內容兩個區塊；無法確認時間時不自行推測。
-    if (isMaintenance) return `維護時間：尚未取得（預覽模式）\n\n維護內容：\n（AI 摘要失敗，以下為公告開頭內容）\n\n${announcement.content.slice(0, 1500)}`;
+    if (isMaintenance)
+      return `維護時間：尚未取得（預覽模式）\n\n維護內容：\n（AI 摘要失敗，以下為公告開頭內容）\n\n${announcement.content.slice(0, 1500)}`;
     return isShop
       ? previewShopSummary(announcement.content)
       : `（AI 摘要失敗，以下為公告開頭內容）\n\n${announcement.content.slice(0, 1500)}`;

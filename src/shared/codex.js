@@ -45,7 +45,7 @@ export async function summarizeWithCodex(prompt, { bin, model, timeoutMs, schema
   //   -                       從 stdin 讀取提示詞
   const args = [
     'exec',
-    ...images.flatMap((image) => ['--image', image]),
+    ...images.flatMap(image => ['--image', image]),
     '--skip-git-repo-check',
     '--ephemeral',
     '--sandbox',
@@ -67,7 +67,11 @@ export async function summarizeWithCodex(prompt, { bin, model, timeoutMs, schema
 
     // 執行 Codex，優先讀取輸出檔中的摘要；讀不到時改用 stdout（Codex 也會把最終回覆印到 stdout）
     const { stdout } = await runProcess(bin, args, {
-      cwd: workDir, input: prompt, timeoutMs, label: 'Codex CLI', missingHint: MISSING_HINT,
+      cwd: workDir,
+      input: prompt,
+      timeoutMs,
+      label: 'Codex CLI',
+      missingHint: MISSING_HINT,
     });
     const fromFile = await readFile(outputFile, 'utf8').catch(() => '');
     const summary = (fromFile || stdout).trim();
