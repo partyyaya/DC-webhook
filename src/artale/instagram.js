@@ -61,9 +61,66 @@ export function parseInstagram(html, now) {
 }
 
 export async function fetchInstagram({ timeoutMs, now }) {
-  const response = await fetch(PROFILE, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
+  const response = await fetch(PROFILE, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error('Instagram 公開頁面被重新導向，可能需要登入，稍後再試');
+  }
   if (!response.ok) throw new Error(`Instagram HTTP ${response.status}`);
   return parseInstagram(await response.text(), now);
+}
+
+// 留言活動與兌換序號分開記錄。之前已辨識過圖片的貼文仍能通知活動，不必再讀圖。
+export function commentEvent(post) {
+  const caption = post.caption.trim();
+  const lines = caption.split(/\r?\n/).map(line => line.trim());
+  const text = lines.filter(line => !line.startsWith('#')).join('\n');
+  if (!text.includes('留言') || /活動已(?:結束|截止)|已截止留言|留言已截止|已開獎/.test(text)) return null;
+  if (/(?:得獎|中獎)(?:名單|公告)|開獎公告/.test(lines[0])) return null;
+
+  const lottery = /抽獎|抽出|抽選|隨機抽|抽送|抽取|留言.{0,12}抽(?:好禮|大獎|禮物|\d)/.test(text);
+  const participation =
+    /(?:參加|參與)方式|留言(?:範例|格式)|(?:貼文|下方|底下|請|快來).{0,12}留言|留言.{0,30}(?:即|就|可|有機會|送|領)/.test(
+      text,
+    );
+  const reward = /獎勵|獎項|獎品|好禮|贈品|禮物|虛寶|留言.{0,30}(?:即送|就送|即可獲得|就能獲得|有機會獲得)/.test(text);
+  if (!lottery && !(participation && reward)) return null;
+
+  // 依官方常用的小標題保留參加步驟、留言範例與獎勵原文，避免把發獎日當截止日。
+  const sections = { steps: [], prizes: [], period: [] };
+  let current;
+  for (const line of lines) {
+    const heading = line.match(
+      /^[^\p{L}\p{N}]*((?:獎勵|獎品)發放時間|注意事項|開獎時間|(?:活動)?(?:參加方式|參與方式|獎勵|獎品|期間|時間))[】\s:：]*(.*)$/u,
+    );
+    if (heading) {
+      const [, name, value] = heading;
+      if (name.endsWith('方式')) current = sections.steps;
+      else if (/獎勵$|獎品$/.test(name)) current = sections.prizes;
+      else if (/^(?:活動)?(?:期間|時間)$/.test(name)) current = sections.period;
+      else current = undefined;
+      if (current && value) current.push(value);
+    } else if (!line) current = undefined;
+    else if (current) current.push(line);
+  }
+
+  const label = lottery ? '留言抽獎' : '留言活動';
+  const headline = lines[0].length <= 80 && lines.length > 1 ? lines[0] : '';
+  const details = [];
+  if (sections.steps.join('').includes('留言') && sections.prizes.length) {
+    details.push('**參加方式**\n' + sections.steps.join('\n'), '**活動獎勵**\n' + sections.prizes.join('\n'));
+    if (!post.deadline && sections.period.length) details.push('**活動期間**\n' + sections.period.join('\n'));
+  } else {
+    details.push(text);
+  }
+  if (post.deadline) details.push(`**留言截止** ${taiwanTime(post.deadline).slice(0, 16)}（台灣時間）`);
+  return {
+    id: `${post.id}:comment`,
+    commentEvent: true,
+    title: `【官方 IG ${label}】${headline || 'Artale'}`,
+    url: post.url,
+    publishedAt: post.publishedAt,
+    content: details.join('\n\n').slice(0, 4096),
+  };
 }
 
 const CODE = /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/;
@@ -150,8 +207,8 @@ export async function extractInstagramCodes(post, { ai, httpTimeoutMs }) {
   }
 }
 
-export function instagramMessages(post, codes) {
-  if (!codes.length) return [];
+export function instagramMessages(post, codes = []) {
+  if (!post.commentEvent && !codes.length) return [];
   const lines = codes.map(code => '`' + code + '`');
   if (post.deadline) lines.push(`兌換截止：${taiwanTime(post.deadline).slice(0, 16)}（台灣時間）`);
   return [
@@ -161,9 +218,13 @@ export function instagramMessages(post, codes) {
         {
           title: post.title,
           url: post.url,
-          description: lines.join('\n'),
+          description: post.commentEvent ? post.content : lines.join('\n'),
           color: 0xff9900,
-          footer: { text: '自動擷取，序號及使用條件請以官方 IG 原文為準' },
+          footer: {
+            text: post.commentEvent
+              ? '點擊標題前往官方 IG 原文留言參加'
+              : '自動擷取，序號及使用條件請以官方 IG 原文為準',
+          },
         },
       ],
     },

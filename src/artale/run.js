@@ -1,7 +1,7 @@
 /**
  * 主流程模組：把各模組串起來，完成一次完整的公告檢查。
  *
- * 依設定檔 newsCategories 的分類（預設「維護」、「更新」、「購物商場」與「官方 IG 序號」）分兩個階段處理：
+ * 依設定檔 newsCategories 的分類（預設「維護」、「更新」、「購物商場」與「官方 IG 序號與留言活動」）分兩個階段處理：
  *
  *   第一階段：抓取官網公告與 IG 公開貼文（client.js、instagram.js）
  *     任何一個分類發生「內容轉譯錯誤」（ContentParseError，通常是官網結構改變），
@@ -20,7 +20,7 @@ import { categoryUrl, fetchAnnouncementsInRange, NEWS_CATEGORIES } from './clien
 import { getPublishedTime } from './announcement-dates.js';
 import { config } from './config.js';
 import { buildDiscordMessages } from './format.js';
-import { extractInstagramCodes, fetchInstagram, instagramMessages } from './instagram.js';
+import { commentEvent, extractInstagramCodes, fetchInstagram, instagramMessages } from './instagram.js';
 import { managePost } from '../shared/posts.js';
 import { ContentParseError } from './errors.js';
 import { log, logError } from '../shared/log.js';
@@ -136,7 +136,11 @@ export async function runOnce({ dryRun = false, force = false, startup = false, 
     try {
       if (category === 'instagram') {
         const posts = await fetchInstagram({ timeoutMs: config.httpTimeoutMs, now: endTime });
-        for (const announcement of posts) fetched.push({ category, label, announcement });
+        for (const announcement of posts) {
+          const event = commentEvent(announcement);
+          if (event) fetched.push({ category, label, announcement: event });
+          fetched.push({ category, label, announcement });
+        }
         log(`[${label}] 公開頁面近 7 天內符合檢查條件的貼文共 ${posts.length} 篇。`);
         continue;
       }
@@ -247,14 +251,15 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
 
   // 步驟 3：同篇只擷取或摘要一次。IG 貼文改字或重貼時，各 Webhook 只發尚未通知的序號。
   const isInstagram = category === 'instagram';
-  say(isInstagram ? '開始擷取兌換序號…' : '開始產生摘要…');
-  const codes = isInstagram ? await extractInstagramCodes(announcement, config) : undefined;
+  if (!announcement.commentEvent) say(isInstagram ? '開始擷取兌換序號…' : '開始產生摘要…');
+  const codes =
+    isInstagram && !announcement.commentEvent ? await extractInstagramCodes(announcement, config) : undefined;
   const summary = isInstagram ? undefined : await summarize(announcement, category, dryRun, say);
   const groups = new Map();
   for (const { target, change } of pending) {
     const history = targetState(state, target.webhookId).notified;
     const fresh = codes?.filter(code => force || !history.some(version => version.codes?.includes(code)));
-    const key = isInstagram ? JSON.stringify(fresh) : change.kind;
+    const key = fresh ? JSON.stringify(fresh) : change.kind;
     if (!groups.has(key)) {
       const messages = isInstagram
         ? instagramMessages(announcement, fresh)
@@ -290,7 +295,7 @@ async function notifyIfChanged({ category, label, announcement }, state, { dryRu
     publishedAt: announcement.publishedAt,
     url: announcement.url,
   };
-  if (isInstagram) version.codes = codes;
+  if (codes) version.codes = codes;
   const failedTargets = [];
   for (const [, group] of groups) {
     for (const target of group.targets) {

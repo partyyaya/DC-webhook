@@ -31,7 +31,7 @@ export const NEWS_CATEGORIES = {
   bm: '購物商場',
   maintenance: '維護',
   sanction: '制裁',
-  instagram: '官方 IG 序號',
+  instagram: '官方 IG 序號與留言活動',
 };
 
 /**

@@ -813,3 +813,50 @@ test('IG 連線失敗不影響官網，辨識失敗不記錄，下一輪可再�
     ['update'],
   );
 });
+
+test('IG 無序號的留言活動獨立去重，補發失敗的 Webhook，不重跑圖片辨識', async t => {
+  let caption = '新年活動\n在下方留言「好運＋#玩家代碼」，抽出 10 位送好禮！';
+  const failHooks = new Set(['222']);
+  const { posts, hooks, codexCount } = await setup(t, 'instagram', '{"codes":[]}', {
+    targets: [target('111'), target('222')],
+    failHooks,
+    instagram(url) {
+      if (url.hostname === 'www.instagram.com') return igPage(caption);
+      return new Response('photo', { headers: { 'content-type': 'image/jpeg' } });
+    },
+  });
+  await assert.rejects(runOnce(), /官方 IG/);
+  assert.deepEqual(hooks, ['111', '222']);
+  assert.match(posts[0].embeds[0].title, /留言抽獎/);
+  assert.equal(posts[0].embeds[0].url, 'https://www.instagram.com/p/abc/');
+  failHooks.clear();
+  await runOnce();
+  await runOnce();
+  assert.deepEqual(hooks, ['111', '222', '222']);
+  assert.equal(await codexCount(), 1);
+  caption = caption.replace('10 位', '20 位');
+  await runOnce();
+  assert.match(posts.at(-1).embeds[0].description, /20 位/);
+  assert.equal(posts.length, 5);
+});
+
+test('IG 舊版已記錄序號的貼文仍能補發留言活動，預覽不寫紀錄，強制重發可同時發兩種通知', async t => {
+  const caption = '留言抽獎送好禮！\n兌換碼：ABC123';
+  const { posts, codexCount } = await setup(t, 'instagram', '', { instagram: () => igPage(caption) });
+  const preview = await runOnce({ dryRun: true });
+  assert.equal(preview.length, 2);
+  assert.equal(posts.length, 0);
+  await assert.rejects(access(config.stateFile), { code: 'ENOENT' });
+  await runOnce();
+  const oldRecords = (await notified()).filter(entry => entry.id === 'instagram:abc');
+  assert.deepEqual(oldRecords[0].codes, ['ABC123']);
+  await saveState(config.stateFile, { targets: { 111: { notified: oldRecords } } });
+  posts.length = 0;
+  await runOnce();
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].embeds[0].title, /留言抽獎/);
+  await runOnce({ force: true });
+  assert.equal(posts.length, 3);
+  assert.equal(posts.at(-1).embeds[0].description, '`ABC123`');
+  assert.equal(await codexCount(), 0);
+});

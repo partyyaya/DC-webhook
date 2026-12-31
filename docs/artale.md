@@ -1,13 +1,13 @@
 # Artale 通知
 
-定時檢查 [Artale 官網公告](https://artale.live/tw/news)與[繁中官方 IG](https://www.instagram.com/artale.tc_official/)，將公告摘要及兌換序號發送至 Discord。
+定時檢查 [Artale 官網公告](https://artale.live/tw/news)與[繁中官方 IG](https://www.instagram.com/artale.tc_official/)，將公告摘要、兌換序號及留言活動發送至 Discord。
 
 [返回共用說明](../README.md) · [環境設置](../README.md#環境設置) · [共用 Webhook 工具](../README.md#共用-webhook-工具)
 
 ## 目錄
 
 - [快速開始](#快速開始)
-- [官方 IG 兌換序號](#官方-ig-兌換序號)
+- [官方 IG 兌換序號與留言活動](#官方-ig-兌換序號與留言活動)
 - [檢查時間範圍](#檢查時間範圍)
 - [Discord 發布內容](#discord-發布內容)
 - [維護公告判斷](#維護公告)
@@ -49,7 +49,7 @@ export default {
 npm run artale:preview -- --force
 ```
 
-預設依「維護 → 版本更新 → 購物商場 → IG 序號」處理，維護仍會套用下方的[發布時間判斷](#維護公告)。輸出是 Discord JSON，卡片外觀需在 Discord 確認。
+預設依「維護 → 版本更新 → 購物商場 → IG 序號與留言活動」處理，維護仍會套用下方的[發布時間判斷](#維護公告)。輸出是 Discord JSON，卡片外觀需在 Discord 確認。
 
 啟動常駐排程：
 
@@ -59,7 +59,7 @@ npm run artale:schedule
 
 啟動後立即檢查 IG 和官網第一頁的「維護最新一篇、版本更新最新三篇、商城最新一篇」，**不受星期、時段或回溯分鐘數限制**；之後 IG 和官網共用排程，預設每週二 **08:20～17:20，每小時檢查一次，使用台灣時間**。關閉終端機會停止排程，更多設定見[自動排程](#自動排程)。
 
-## 官方 IG 兌換序號
+## 官方 IG 兌換序號與留言活動
 
 `instagram` 會讀取 [@artale.tc_official 的公開嵌入頁](https://www.instagram.com/artale.tc_official/embed/)，不需要 IG 登入資料。已經有 `env/artale.js` 且明列分類時，將 `instagram` 加入 `newsCategories` 後重新啟動排程。例如：
 
@@ -75,13 +75,15 @@ npm run artale:preview -- --category instagram --force
 
 - **範圍**　每次只看公開頁提供且最近 7 天發布的貼文。依台灣時間略過內文可判讀已截止的活動。頁面不一定列出全部貼文，無法確認期限、剩餘名額或實際兌換狀態時，請以原文及遊戲為準。
 - **擷取**　先找內文明確標示的序號。找不到時，使用共用 AI CLI 辨識單張或輪播中的靜態圖片，完成後刪除暫存圖。跳過影片及其示範封面，不讀取限時動態或留言。圖片辨識可能誤讀相似字元。
-- **通知**　有序號才發送，卡片含可複製的序號、原文連結及可判讀的截止時間。每個 Webhook 各自比對已通知的序號。重貼或更正時只通知新序號，已處理的貼文在 `files.state` 的 `codes` 欄位保留辨識結果，無序號時記為空陣列，避免每輪重複辨識。
+- **留言活動**　貼文內文要求留言抽獎或留言領獎時，即使沒有序號也會通知。卡片保留參加方式、留言範例、獎勵和可判讀的截止時間。點擊標題前往官方 IG 留言。沒有固定段落時會顯示貼文內文。程式不會代為留言，不會從圖片判斷是否為留言活動。
+- **去重**　留言活動與兌換序號分開記錄、分開發送。同一活動的通知內容未變時略過，活動內容更正後可再通知。更新程式前已辨識過序號的貼文，仍能補發符合條件的留言活動。
+- **序號通知**　有新序號時，卡片含可複製的序號、原文連結及可判讀的截止時間。每個 Webhook 各自比對已通知的序號。重貼或更正時只通知新序號，已處理的貼文在 `files.state` 的 `codes` 欄位保留辨識結果，無序號時記為空陣列，避免每輪重複辨識。
 - **排程**　沿用 `npm run artale:schedule`，啟動時立即檢查一次，之後與官網共用 `schedule` 的星期、時段、間隔與時區。每輪仍比對近 7 天的公開貼文，`--window` 不縮短 IG 的回溯範圍。`--force` 重新辨識並略過去重，仍遵守貼文範圍和截止時間。從分類移除 `instagram` 即停用，`all` 只涵蓋官網。
 - **失敗重試**　IG 限流、要求登入、頁面結構改變或辨識失敗時，記錄錯誤，官網照常處理。下輪會重試仍在範圍內且未成功處理的貼文。
 
 ## 檢查時間範圍
 
-以下公告篇數與回溯規則適用於官網。IG 依[官方 IG 兌換序號](#官方-ig-兌換序號)的規則處理。
+以下公告篇數與回溯規則適用於官網。IG 依[官方 IG 兌換序號與留言活動](#官方-ig-兌換序號與留言活動)的規則處理。
 
 **所有模式都只讀取各分類第一頁，不讀取第二頁或後續頁面。**三個分類的比較數量如下，啟動、後續排程、預覽及 `--force` 都適用：
 
@@ -448,7 +450,7 @@ Artale 的所有設定集中在 `env/artale.js`（範例見 [env/artale.example.
 | `event` | 活動 | [查看](https://artale.live/tw/news?category=event) |
 | `maintenance` | 維護 | [查看](https://artale.live/tw/news?category=maintenance) |
 | `sanction` | 制裁 | [查看](https://artale.live/tw/news?category=sanction) |
-| `instagram` | 官方 IG 序號 | [查看](https://www.instagram.com/artale.tc_official/) |
+| `instagram` | 官方 IG 序號與留言活動 | [查看](https://www.instagram.com/artale.tc_official/) |
 | `all` | 官網全部 | [查看](https://artale.live/tw/news) |
 
 例如在預設分類之外再加入活動：`newsCategories: ['maintenance', 'update', 'bm', 'instagram', 'event']`。其他分類依設定中的相對順序，接在維護、更新與商城之後發送。
@@ -563,7 +565,7 @@ data/artale/
 | --- | --- |
 | 單次執行、常駐排程、手動發文入口 | `src/artale/index.js`、`scheduler.js`、`webhook.js` |
 | Artale 設定 | `src/artale/config.js` |
-| IG 貼文、序號辨識及卡片 | `src/artale/instagram.js` |
+| IG 貼文、留言活動、序號辨識及卡片 | `src/artale/instagram.js` |
 | 官網解析與內文轉換 | `src/artale/client.js`、`lexical.js` |
 | 公告版本比對與紀錄 | `src/artale/state.js` |
 | 內容轉譯錯誤類型 | `src/artale/errors.js` |
